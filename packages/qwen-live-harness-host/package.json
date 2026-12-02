@@ -13,7 +13,7 @@
     "build": "node scripts/build.mjs",
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/main/__tests__/*.test.ts",
+    "test": "tsx --test --test-concurrency=2 src/main/__tests__/*.test.ts",
     "dist:mac": "npm run build && electron-builder --config electron-builder.yml --mac",
     "dist:mac:no-publish": "npm run build && electron-builder --config electron-builder.yml --mac --publish never && node scripts/create-release-manifest.mjs"
   },

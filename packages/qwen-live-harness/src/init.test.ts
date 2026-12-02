@@ -6,7 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const mocks = vi.hoisted(() => ({
   prompt: vi.fn(),
@@ -58,7 +58,7 @@ const originalApiKey = process.env['DASHSCOPE_API_KEY'];
 const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
 
 function answerSetupPrompts(
-  cwd = '/tmp/harness-init-project',
+  cwd = resolve('/tmp/harness-init-project'),
   international = false,
 ): void {
   mocks.prompt.mockImplementation(async (question: { message: string }) => {
@@ -109,14 +109,14 @@ function enableAllYesNoPrompts(): void {
     {
       label: 'Qwen Code',
       name: 'qwen',
-      command: '/synthetic/qwen',
+      command: resolve('/synthetic/qwen'),
       args: ['--acp'],
       version: '1.0',
     },
     {
       label: 'Gemini CLI',
       name: 'gemini',
-      command: '/synthetic/gemini',
+      command: resolve('/synthetic/gemini'),
       args: ['--experimental-acp'],
       version: '1.0',
     },
@@ -151,7 +151,7 @@ beforeEach(() => {
     ...originalPlatform,
     value: 'darwin',
   });
-  vi.stubEnv('QWEN_LIVE_HARNESS_DATA_DIR', '/synthetic/harness-init');
+  vi.stubEnv('QWEN_LIVE_HARNESS_DATA_DIR', resolve('/synthetic/harness-init'));
   vi.stubEnv('QWEN_LIVE_HARNESS_DISCOVERY_DIR', undefined);
   vi.stubEnv('QWEN_HOME', undefined);
   process.env['DASHSCOPE_API_KEY'] = 'sk-test';
@@ -191,7 +191,7 @@ describe('runInit', () => {
         [t('init.apiName'), 'fixture-model'],
         [t('init.endpoint'), true],
         [t('init.memoryEnabled'), false],
-        [t('init.cwd'), '/tmp/permission-init'],
+        [t('init.cwd'), resolve('/tmp/permission-init')],
       ]);
       mocks.prompt.mockImplementation(async (question: { message: string }) => {
         expect(answers.has(question.message)).toBe(true);
@@ -244,14 +244,14 @@ describe('runInit', () => {
       {
         label: 'Gemini CLI',
         name: 'gemini',
-        command: '/synthetic/gemini',
+        command: resolve('/synthetic/gemini'),
         args: ['--experimental-acp'],
         version: 'fixture',
       },
       {
         label: 'Qwen Code',
         name: 'qwen',
-        command: '/synthetic/qwen',
+        command: resolve('/synthetic/qwen'),
         args: ['--acp'],
         version: 'fixture',
       },
@@ -473,7 +473,7 @@ describe('runInit', () => {
   it.each(['managed', 'existing'] as const)(
     'uses QWEN_HOME for read-only discovery in %s mode',
     async (mode) => {
-      vi.stubEnv('QWEN_HOME', '/isolated/qwen-home');
+      vi.stubEnv('QWEN_HOME', resolve('/isolated/qwen-home'));
       answerSetupPrompts();
       const normal = mocks.prompt.getMockImplementation()!;
       mocks.prompt.mockImplementation(async (question) => {
@@ -488,7 +488,7 @@ describe('runInit', () => {
       await runInit();
       const config = JSON.parse(String(mocks.writeFileSync.mock.calls[0]?.[1]));
       expect(config.backends[0].peerDiscovery).toEqual({
-        qwenHome: '/isolated/qwen-home',
+        qwenHome: resolve('/isolated/qwen-home'),
         reports: false,
       });
     },
@@ -597,7 +597,7 @@ describe('runInit', () => {
   ] as const)(
     'asks for the agent, API key and model before saving its region (international: %s)',
     async (international, expected) => {
-      answerSetupPrompts('/tmp/endpoint-test', international);
+      answerSetupPrompts(resolve('/tmp/endpoint-test'), international);
       await runInit({ source: true });
       const saved = JSON.parse(String(mocks.writeFileSync.mock.calls[0]?.[1]));
       expect(saved.realtimeEndpoint).toBe(expected);
@@ -650,7 +650,7 @@ describe('runInit', () => {
         [t('init.apiName'), DEFAULT_REALTIME_MODEL],
         [t('init.endpoint'), true],
         [t('init.memoryEnabled'), false],
-        [t('init.cwd'), '/tmp/region-order-test'],
+        [t('init.cwd'), resolve('/tmp/region-order-test')],
       ]);
       mocks.prompt.mockImplementation(async (question: { message: string }) => {
         if (!answers.has(question.message))
@@ -919,7 +919,7 @@ describe('runInit', () => {
         launch: false,
       });
       expect(mocks.registerCurrentRuntime).toHaveBeenCalledExactlyOnceWith({
-        dataDir: '/synthetic/harness-init',
+        dataDir: resolve('/synthetic/harness-init'),
         discoveryDir: join(homedir(), '.qwen-live-harness'),
         cwd: process.cwd(),
       });
@@ -1003,9 +1003,9 @@ describe('runInit', () => {
       launch: false,
     });
     expect(mocks.registerCurrentRuntime).toHaveBeenCalledExactlyOnceWith({
-      dataDir: '/synthetic/harness-init',
+      dataDir: resolve('/synthetic/harness-init'),
       discoveryDir: join(homedir(), '.qwen-live-harness'),
-      cwd: '/tmp/harness-init-project',
+      cwd: resolve('/tmp/harness-init-project'),
     });
     expect(mocks.renameSync.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.registerCurrentRuntime.mock.invocationCallOrder[0]!,
@@ -1092,9 +1092,9 @@ describe('runInit', () => {
     await runInit();
 
     expect(mocks.registerCurrentRuntime).toHaveBeenCalledWith({
-      dataDir: '/synthetic/harness-init',
+      dataDir: resolve('/synthetic/harness-init'),
       discoveryDir: join(homedir(), 'harness-discovery'),
-      cwd: '/tmp/harness-init-project',
+      cwd: resolve('/tmp/harness-init-project'),
     });
     expect(mocks.installHost).not.toHaveBeenCalled();
   });
@@ -1143,7 +1143,7 @@ describe('runInit', () => {
 
   it('resolves the new data directory per invocation and ignores the legacy one', async () => {
     mocks.prompt.mockResolvedValue({});
-    vi.stubEnv('QWEN_LIVE_DATA_DIR', '/synthetic/legacy-init');
+    vi.stubEnv('QWEN_LIVE_DATA_DIR', resolve('/synthetic/legacy-init'));
     vi.stubEnv('QWEN_LIVE_HARNESS_DATA_DIR', ' ~/custom-harness-init ');
     await runInit();
     expect(mocks.existsSync).toHaveBeenCalledWith(
@@ -1156,7 +1156,7 @@ describe('runInit', () => {
       join(homedir(), '.qwen-live-harness', 'config.json'),
     );
     expect(mocks.existsSync).not.toHaveBeenCalledWith(
-      '/synthetic/legacy-init/config.json',
+      resolve('/synthetic/legacy-init/config.json'),
     );
     expect(mocks.writeFileSync).not.toHaveBeenCalled();
   });
@@ -1186,20 +1186,23 @@ describe('runInit', () => {
             case liveText('en', 'init.memoryModel'):
               return { value: 'custom-memory-model' };
             case liveText('en', 'init.cwd'):
-              return { value: '/tmp/memory-init' };
+              return { value: resolve('/tmp/memory-init') };
             default:
               throw new Error(`Unexpected prompt: ${question.message}`);
           }
         },
       );
       await runInit();
-      expect(mocks.mkdirSync).toHaveBeenCalledWith('/synthetic/harness-init', {
-        recursive: true,
-        mode: 0o700,
-      });
+      expect(mocks.mkdirSync).toHaveBeenCalledWith(
+        resolve('/synthetic/harness-init'),
+        {
+          recursive: true,
+          mode: 0o700,
+        },
+      );
       expect(mocks.renameSync).toHaveBeenCalledWith(
-        join('/synthetic/harness-init', 'config.json.tmp'),
-        join('/synthetic/harness-init', 'config.json'),
+        join(resolve('/synthetic/harness-init'), 'config.json.tmp'),
+        join(resolve('/synthetic/harness-init'), 'config.json'),
       );
       const questions = mocks.prompt.mock.calls.map(
         ([question]) => question as Record<string, unknown>,
@@ -1249,7 +1252,7 @@ describe('runInit', () => {
           case liveText('en', 'init.memoryModel'):
             return { value: 'qwen3.7-plus' };
           case liveText('en', 'init.cwd'):
-            return { value: '/tmp/qwen-live-harness-project' };
+            return { value: resolve('/tmp/qwen-live-harness-project') };
           default:
             throw new Error(`Unexpected prompt: ${question.message}`);
         }
@@ -1307,7 +1310,7 @@ describe('runInit', () => {
         },
         audio: { windowSizeSec: 60, minEvalDurationSec: 0 },
       },
-      defaultCwd: '/tmp/qwen-live-harness-project',
+      defaultCwd: resolve('/tmp/qwen-live-harness-project'),
     });
     expect(JSON.parse(String(serialized)).proactive.monitor).not.toHaveProperty(
       'chunkDurationSec',
@@ -1338,7 +1341,7 @@ describe('runInit', () => {
             [liveText(language, 'init.apiName'), 'fixture-realtime'],
             [liveText(language, 'init.memoryEnabled'), true],
             [liveText(language, 'init.memoryModel'), 'fixture-memory'],
-            [liveText(language, 'init.cwd'), '/tmp/live-language'],
+            [liveText(language, 'init.cwd'), resolve('/tmp/live-language')],
           ]);
           expect(choices.has(question.message)).toBe(true);
           return { value: choices.get(question.message) };
@@ -1414,7 +1417,7 @@ describe('runInit', () => {
         [liveText('en', 'init.endpoint'), false],
         [liveText('en', 'init.memoryEnabled'), true],
         [liveText('en', 'init.memoryModel'), 'fixture-memory'],
-        [liveText('en', 'init.cwd'), '/tmp/live-language'],
+        [liveText('en', 'init.cwd'), resolve('/tmp/live-language')],
       ];
       let index = 0;
       mocks.prompt.mockImplementation(async (question: { message: string }) => {

@@ -39,44 +39,51 @@ describe('pinned Qwen peer SDK', () => {
     );
   });
 
-  it('registers, discovers and cleans up real endpoints in an isolated Qwen home', async () => {
-    const directory = temporary();
-    const qwenHome = path.join(directory, 'home');
-    const start = async (name, kind) => {
-      const endpoint = await PeerEndpoint.start({
-        name,
-        kind,
-        qwenHome,
-        cwd: directory,
-        socketPath: path.join(directory, `${name}.sock`),
-        closeOnExit: false,
-        keepAlive: false,
+  // The pinned terminal SDK has no Windows inbox implementation.
+  it.skipIf(process.platform === 'win32')(
+    'registers, discovers and cleans up real endpoints in an isolated Qwen home',
+    async () => {
+      const directory = temporary();
+      const qwenHome = path.join(directory, 'home');
+      const start = async (name, kind) => {
+        const endpoint = await PeerEndpoint.start({
+          name,
+          kind,
+          qwenHome,
+          cwd: directory,
+          socketPath: path.join(directory, `${name}.sock`),
+          closeOnExit: false,
+          keepAlive: false,
+        });
+        endpoints.push(endpoint);
+        return endpoint;
+      };
+      const live = await start('live', 'live');
+      const terminal = await start('terminal', 'interactive');
+      const recordPath = terminal.recordPath;
+      const ipcPath = terminal.ipcPath;
+      expect(await live.list()).toEqual([
+        expect.objectContaining({
+          sessionId: terminal.sessionId,
+          address: 'terminal',
+          name: 'terminal',
+          cwd: directory,
+          kind: 'interactive',
+        }),
+      ]);
+      // Discovery-only endpoints must not acknowledge incoming reports as handled.
+      const sent = await terminal.send({
+        to: 'live',
+        content: 'status report',
       });
-      endpoints.push(endpoint);
-      return endpoint;
-    };
-    const live = await start('live', 'live');
-    const terminal = await start('terminal', 'interactive');
-    const recordPath = terminal.recordPath;
-    const ipcPath = terminal.ipcPath;
-    expect(await live.list()).toEqual([
-      expect.objectContaining({
-        sessionId: terminal.sessionId,
-        address: 'terminal',
-        name: 'terminal',
-        cwd: directory,
-        kind: 'interactive',
-      }),
-    ]);
-    // Discovery-only endpoints must not acknowledge incoming reports as handled.
-    const sent = await terminal.send({ to: 'live', content: 'status report' });
-    expect(sent.kind).toBe('sent');
-    expect(
-      await terminal.awaitReceipt(sent.msgId, { timeoutMs: 2_000 }),
-    ).toEqual(expect.objectContaining({ status: 'refused' }));
-    await terminal.close();
-    expect(existsSync(recordPath)).toBe(false);
-    expect(existsSync(ipcPath)).toBe(false);
-    expect(await live.list()).toEqual([]);
-  });
+      expect(sent.kind).toBe('sent');
+      expect(
+        await terminal.awaitReceipt(sent.msgId, { timeoutMs: 2_000 }),
+      ).toEqual(expect.objectContaining({ status: 'refused' }));
+      await terminal.close();
+      expect(existsSync(recordPath)).toBe(false);
+      expect(existsSync(ipcPath)).toBe(false);
+      expect(await live.list()).toEqual([]);
+    },
+  );
 });

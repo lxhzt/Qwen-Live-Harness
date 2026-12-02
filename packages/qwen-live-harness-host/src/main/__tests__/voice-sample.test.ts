@@ -116,7 +116,11 @@ it('only reads a bounded regular audio file and returns its basename', async () 
     data: Buffer.from('sample'),
   });
   const link = join(dir, 'link.wav');
-  await symlink(path, link);
+  await symlink(
+    process.platform === 'win32' ? dir : path,
+    link,
+    process.platform === 'win32' ? 'junction' : undefined,
+  );
   await assert.rejects(readVoiceAudioFile(link));
   await truncate(path, 10 * 1024 * 1024 + 1);
   await assert.rejects(readVoiceAudioFile(path));

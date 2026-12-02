@@ -9,6 +9,22 @@ import { createRequire } from 'node:module';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 
+export function parsePackResult(output) {
+  const value = JSON.parse(output);
+  const entries = Array.isArray(value)
+    ? value
+    : value && typeof value === 'object'
+      ? Object.values(value)
+      : [];
+  assert.equal(entries.length, 1, 'Expected exactly one npm pack result');
+  const packed = entries[0];
+  assert(
+    packed && typeof packed === 'object' && Array.isArray(packed.files),
+    'Invalid npm pack result',
+  );
+  return packed;
+}
+
 export function assertPackageContents(packed) {
   assert(Array.isArray(packed?.files), 'npm pack did not return a file list');
   const paths = packed.files.map(({ path }) => path);
@@ -102,7 +118,7 @@ function checkPackage() {
       },
     });
   try {
-    const [packed] = JSON.parse(
+    const packed = parsePackResult(
       run(
         ['pack', '--json', '--ignore-scripts', '--pack-destination', temporary],
         join(root, 'packages/qwen-live-harness'),

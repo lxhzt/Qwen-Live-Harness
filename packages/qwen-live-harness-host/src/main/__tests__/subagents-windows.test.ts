@@ -93,6 +93,7 @@ function fixture(
       this.options.title = title;
     }
     setVisibleOnAllWorkspaces() {}
+    setContentProtection() {}
     setBackgroundColor(color: string) {
       this.backgrounds.push(color);
     }
@@ -164,6 +165,7 @@ function fixture(
     { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
   ).outputText;
   const Controller = runInNewContext(source, {
+    process: { platform: 'darwin' },
     BrowserWindow: Window,
     liveText,
     ipcMain: {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
@@ -72,10 +73,12 @@ function fixture() {
         return Promise.resolve();
       },
     },
-    daemonDiscoveryPath: '/fixture/run/daemon.json',
+    daemonDiscoveryPath: resolve('/fixture/run/daemon.json'),
     startupInvocationError: undefined as string | undefined,
     process: {
-      env: { QWEN_LIVE_HARNESS_DISCOVERY_FILE: '/fixture/run/daemon.json' },
+      env: {
+        QWEN_LIVE_HARNESS_DISCOVERY_FILE: resolve('/fixture/run/daemon.json'),
+      },
     },
     resolveDiscoveryPath,
     liveMessage: (key: string) => key,
@@ -254,7 +257,10 @@ describe('Host desktop launch presentation', () => {
       '--qwen-live-harness-discovery-file=/different/run/daemon.json',
     ]);
     assert.equal(host.launches(), 0);
-    assert.equal(host.context.daemonDiscoveryPath, '/fixture/run/daemon.json');
+    assert.equal(
+      host.context.daemonDiscoveryPath,
+      resolve('/fixture/run/daemon.json'),
+    );
     assert.equal(
       host.controls.publicState().connectionError,
       'startup.profileMismatch',

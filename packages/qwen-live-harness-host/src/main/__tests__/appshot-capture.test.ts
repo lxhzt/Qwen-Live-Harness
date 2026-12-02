@@ -295,7 +295,7 @@ describe('AppshotCaptureService', () => {
     assert.equal(result.accessibilityText, '- AXWindow title="LIVE_APP_A"');
     assert.deepEqual(await readFile(screenshotPath), PNG);
     const stat = await lstat(screenshotPath);
-    assert.equal(stat.mode & 0o077, 0);
+    assert.equal(stat.mode & 0o077, process.platform === 'win32' ? 0o066 : 0);
     service.dispose();
   });
 
@@ -376,8 +376,14 @@ describe('AppshotCaptureService', () => {
 
     assert.deepEqual(await readFile(jpegPath), jpeg);
     assert.deepEqual(await readFile(pngPath), PNG);
-    assert.equal((await lstat(jpegPath)).mode & 0o077, 0);
-    assert.equal((await lstat(pngPath)).mode & 0o077, 0);
+    assert.equal(
+      (await lstat(jpegPath)).mode & 0o077,
+      process.platform === 'win32' ? 0o066 : 0,
+    );
+    assert.equal(
+      (await lstat(pngPath)).mode & 0o077,
+      process.platform === 'win32' ? 0o066 : 0,
+    );
     await assert.rejects(service.storeJpeg(Buffer.from('invalid')), /JPEG/u);
     await assert.rejects(
       service.storeJpeg(Buffer.alloc(MAX_CAPTURE_ASSET_BYTES + 1)),

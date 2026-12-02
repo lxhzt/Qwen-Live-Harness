@@ -16,7 +16,9 @@ function assertPackagedContents(
 ) {
   const resources = path.join(appPath, 'Contents', 'Resources');
   const archive = path.join(resources, 'app.asar');
-  const entries = listPackage(archive).map((name) => name.replace(/^\//u, ''));
+  const entries = listPackage(archive).map((name) =>
+    name.replaceAll('\\', '/').replace(/^\//u, ''),
+  );
   const unwanted = entries.filter(
     (name) =>
       /(?:\.(?:map|bak|backup|old|orig|tmp|temp|log|tsbuildinfo|swp|swo)|~)$/iu.test(
@@ -28,13 +30,16 @@ function assertPackagedContents(
       /^dist\/renderer\/(?:icon\.[^/]+|localizations(?:\/|$))/iu.test(name),
   );
   assert.deepEqual(unwanted, [], 'Unwanted files in the packaged Host');
-  const license = extractFile(archive, 'dist/LICENSE');
+  const license = extractFile(archive, path.join('dist', 'LICENSE'));
   assert.deepEqual(
     license,
     readFileSync(licensePath),
     'Packaged Host license must exactly match the root LICENSE',
   );
-  const worklet = extractFile(archive, 'dist/renderer/audio-input-worklet.js');
+  const worklet = extractFile(
+    archive,
+    path.join('dist', 'renderer', 'audio-input-worklet.js'),
+  );
   assert.deepEqual(
     worklet,
     readFileSync(

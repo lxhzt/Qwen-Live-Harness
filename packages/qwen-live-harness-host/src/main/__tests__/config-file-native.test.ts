@@ -138,7 +138,10 @@ describe('native config-file opening', () => {
     await h.open(h.context.overlay.webContents, '/another/config.json');
     assert.deepEqual(h.opened, [h.path]);
     assert.equal(readFileSync(h.path, 'utf8'), h.content);
-    assert.equal(lstatSync(h.path).mode & 0o777, 0o600);
+    assert.equal(
+      lstatSync(h.path).mode & 0o777,
+      process.platform === 'win32' ? 0o666 : 0o600,
+    );
   });
 
   it('rejects foreign/stale renderers, reload, Quit and unavailable connections', async () => {
@@ -181,7 +184,11 @@ describe('native config-file opening', () => {
     rmSync(h.path, { recursive: true });
     const target = join(h.dataDir, 'other.json');
     writeFileSync(target, h.content);
-    symlinkSync(target, h.path);
+    symlinkSync(
+      process.platform === 'win32' ? h.dataDir : target,
+      h.path,
+      process.platform === 'win32' ? 'junction' : undefined,
+    );
     await assert.rejects(h.open(), inaccessible);
     assert.equal(readFileSync(target, 'utf8'), h.content);
     assert.deepEqual(h.opened, []);

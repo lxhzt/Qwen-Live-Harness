@@ -21,7 +21,9 @@ afterEach(async () => {
 });
 async function boot(failSave = false, waitForRelease?: Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), 'live-clone-'));
-  cleanups.push(() => rm(dir, { recursive: true, force: true }));
+  cleanups.push(() =>
+    rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
+  );
   const dataDir = join(dir, 'data'),
     discoveryDir = join(dir, 'discovery');
   await mkdir(dataDir);

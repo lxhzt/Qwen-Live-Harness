@@ -178,3 +178,38 @@ npm --prefix packages/qwen-live-harness-host run dist:mac:no-publish
 ## 许可证
 
 [Apache License 2.0](../../LICENSE)。
+
+## Windows 源码运行
+
+此 Fork 复用原 Electron Host 和 Daemon 支持 Windows，界面布局及 IPC 保持共用。准备 Node.js 22.13 或更新版本，从仓库根目录运行：
+
+```powershell
+npm ci
+npm ci --prefix packages/qwen-live-harness-host
+npm run init
+npm start
+```
+
+Windows 屏幕捕获使用 Electron desktopCapturer，不编译 Apple Appshot；显示器仍在原设置界面选择。当前不提供前台窗口辅助功能文字提取，也不发现独立运行的 Qwen 终端；后台任务使用 ACP 接口。macOS 安装、签名和发布命令保留为 macOS 专用，Windows 当前通过源码运行。
+
+Windows 启动器只清理由自己创建的进程。密钥放在 Daemon 环境变量或私有配置中，不能放入界面资源或提交仓库。DeepSeek 后台可使用 Qwen Code 的 ACP 模式、OpenAI 认证、DeepSeek 地址及账号可用模型；采用独立 Qwen 数据目录，保留 ask 权限模式。记忆整理和上下文摘要可共用 DeepSeek 连接，图像观察仍需多模态服务。
+
+类型检查、模拟服务测试和构建不代表麦克风、摄像头、播放、截图质量及 API 费用已通过实测，这些由用户验收。
+
+### 阿里多模态 + DeepSeek 配置
+
+安装两套依赖后，以下步骤可替代此模型组合的通用初始化向导。从仓库根目录在同一个 PowerShell 窗口执行。密钥仅在本机设置，不要写入仓库文件；生成的配置不含密钥，后续启动仍需在当前进程环境提供密钥。账号可用模型变化时，可以在私有配置中修改 DeepSeek 模型名。
+
+```powershell
+npm install --prefix .windows-tools @qwen-code/qwen-code@0.29.2 --cache .windows-tools/npm-cache
+$env:DASHSCOPE_API_KEY = "<Aliyun API key>"
+$env:DEEPSEEK_API_KEY = "<DeepSeek API key>"
+$env:OPENAI_API_KEY = $env:DEEPSEEK_API_KEY
+$env:ALIYUN_WORKSPACE_ID = "<Beijing workspace ID>"
+$env:QWEN_LIVE_HARNESS_DATA_DIR = Join-Path $PWD ".flowpilot"
+$env:QWEN_LIVE_HARNESS_DISCOVERY_DIR = $env:QWEN_LIVE_HARNESS_DATA_DIR
+npm run configure:windows
+npm start
+```
+
+运行数据、项目内 Agent 工具及默认任务工作目录均已加入 Git 忽略规则。配置生成器不会覆盖已有配置，也不会发起 API 请求。

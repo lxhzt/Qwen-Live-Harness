@@ -109,7 +109,9 @@ describe('voice selection', () => {
       voice: 'Liora Mira',
       future: { a: [1, 'two'] },
     });
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(statSync(path).mode & 0o777).toBe(
+      process.platform === 'win32' ? 0o666 : 0o600,
+    );
     expect(loadConfig({ QWEN_LIVE_HARNESS_DATA_DIR: dir }).realtime.voice).toBe(
       'Liora Mira',
     );
@@ -146,7 +148,11 @@ describe('voice selection', () => {
     );
     expect(readFileSync(path, 'utf8')).toBe(broken);
     rmSync(path);
-    symlinkSync(join(dir, 'target'), path);
+    symlinkSync(
+      process.platform === 'win32' ? dir : join(dir, 'target'),
+      path,
+      process.platform === 'win32' ? 'junction' : undefined,
+    );
     writeFileSync(join(dir, 'target'), '{}');
     expect(() => persistVoicePreference(dir, 'Ryan')).toThrow(
       /voice.configInvalid/,

@@ -350,7 +350,10 @@ describe('config.json themeColor preference', () => {
               file.endsWith('.tmp'),
             );
             assert(temporary);
-            assert.equal(statSync(join(root, temporary)).mode & 0o777, 0o600);
+            assert.equal(
+              statSync(join(root, temporary)).mode & 0o777,
+              process.platform === 'win32' ? 0o666 : 0o600,
+            );
           }
           return checks < 2;
         }),

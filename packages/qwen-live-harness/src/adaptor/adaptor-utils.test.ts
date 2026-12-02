@@ -118,7 +118,7 @@ describe('permission operation facts', () => {
     const other = join(root, 'other');
     const alias = `${root}-alias`;
     mkdirSync(other);
-    symlinkSync(root, alias, 'dir');
+    symlinkSync(root, alias, process.platform === 'win32' ? 'junction' : 'dir');
     roots.push(alias);
     expect(describePermissionDetails({}, root)).toEqual({
       cwd: realpathSync(root),

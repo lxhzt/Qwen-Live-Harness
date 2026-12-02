@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 /**
  * @license
  * Copyright 2026 Qwen
@@ -201,9 +202,13 @@ describe('MonitorDebugStore', () => {
       Buffer.concat([microphone, silence, unknown, quietMicrophone]),
     );
     expect(audio.readUInt32LE(40)).toBe(20);
-    expect((await lstat(directory)).mode & 0o777).toBe(0o700);
+    expect((await lstat(directory)).mode & 0o777).toBe(
+      process.platform === 'win32' ? 0o666 : 0o700,
+    );
     for (const file of ['input.wav', 'request.json', 'response.json'])
-      expect((await lstat(join(directory, file))).mode & 0o777).toBe(0o600);
+      expect((await lstat(join(directory, file))).mode & 0o777).toBe(
+        process.platform === 'win32' ? 0o666 : 0o600,
+      );
   });
 
   it('pins provider session IDs to their transport and backfills a pending request only once', async () => {
@@ -490,7 +495,9 @@ describe('MonitorDebugStore', () => {
       join(archive.directory, 'requests'),
       directory,
     ]) {
-      expect((await lstat(path)).mode & 0o777).toBe(0o700);
+      expect((await lstat(path)).mode & 0o777).toBe(
+        process.platform === 'win32' ? 0o666 : 0o700,
+      );
     }
     for (const path of [
       join(archive.directory, 'monitor.json'),
@@ -502,7 +509,9 @@ describe('MonitorDebugStore', () => {
         'input.wav',
       ].map((file) => join(directory, file)),
     ]) {
-      expect((await lstat(path)).mode & 0o777).toBe(0o600);
+      expect((await lstat(path)).mode & 0o777).toBe(
+        process.platform === 'win32' ? 0o666 : 0o600,
+      );
     }
     expect(log).toHaveBeenCalledWith(
       'proactive.monitor_request_saved',
@@ -673,10 +682,10 @@ describe('MonitorDebugStore', () => {
     const outside = join(temporary, 'outside');
     await mkdir(outside, { mode: 0o700 });
     await writeFile(join(outside, 'keep.txt'), 'outside');
-    await symlink(outside, join(root, `monitor-0-${randomUUID()}`));
+    await testLink(outside, join(root, `monitor-0-${randomUUID()}`));
     const markerLink = join(root, `monitor-0-${randomUUID()}`);
     await mkdir(markerLink, { mode: 0o700 });
-    await symlink(
+    await testLink(
       join(owned[0]!, 'monitor.json'),
       join(markerLink, 'monitor.json'),
     );
@@ -701,14 +710,15 @@ describe('MonitorDebugStore', () => {
     await mkdir(root, { mode: 0o700 });
     await chmod(root, 0o755);
     await writeFile(join(root, 'keep.txt'), 'keep');
-    expect(await store.initialize()).toBe(false);
-    expect(store.create(INFO)).toBeUndefined();
+    expect(await store.initialize()).toBe(process.platform === 'win32');
+    if (process.platform === 'win32') expect(store.create(INFO)).toBeDefined();
+    else expect(store.create(INFO)).toBeUndefined();
     const linked = new MonitorDebugStore(
       log,
       join(temporary, 'linked-archives'),
     );
     stores.push(linked);
-    await symlink(root, linked.root);
+    await testLink(root, linked.root);
     expect(await linked.initialize()).toBe(false);
     expect(await readFile(join(root, 'keep.txt'), 'utf8')).toBe('keep');
   });
@@ -776,7 +786,7 @@ describe('MonitorDebugStore', () => {
       const outside = join(temporary, 'outside-request');
       await mkdir(outside, { mode: 0o700 });
       await writeFile(join(outside, 'keep.txt'), 'outside data');
-      await symlink(outside, directory);
+      await testLink(outside, directory);
       if (update === 'provider_session')
         archive.setProviderSessionId('session-late');
       else if (update === 'response_create')
@@ -870,3 +880,16 @@ describe('MonitorDebugStore', () => {
     ).toMatchObject({ recordingStatus: 'saved' });
   });
 });
+
+async function testLink(target: string, link: string): Promise<void> {
+  if (process.platform !== 'win32') {
+    await symlink(target, link);
+    return;
+  }
+  const stat = await lstat(target).catch(() => undefined);
+  await symlink(
+    stat?.isDirectory() ? target : dirname(target),
+    link,
+    'junction',
+  );
+}

@@ -28,7 +28,7 @@
  *     reached the orchestrator") that have no other observable edge.
  */
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import {
@@ -265,6 +265,21 @@ export async function spawnQwenLiveHarness(
     // Signal death leaves exitCode null and sets signalCode instead — both
     // mean the child is already gone and the 'exit' event already fired.
     if (proc.exitCode !== null || proc.signalCode !== null) return;
+    if (process.platform === 'win32') {
+      await new Promise<void>((resolve, reject) => {
+        execFile(
+          'taskkill.exe',
+          ['/PID', String(proc.pid), '/T', '/F'],
+          { windowsHide: true, timeout: 10_000 },
+          (error) => {
+            if (error && proc.exitCode === null && proc.signalCode === null)
+              reject(error);
+            else resolve();
+          },
+        );
+      });
+      return;
+    }
     proc.kill('SIGTERM');
     await new Promise<void>((resolve) => {
       const timer = setTimeout(() => {

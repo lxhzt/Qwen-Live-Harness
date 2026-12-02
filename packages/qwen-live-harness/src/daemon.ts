@@ -1091,12 +1091,19 @@ export class LiveDaemon {
     res: import('node:http').ServerResponse,
   ): Promise<void> {
     try {
+      // An intentional HTTP Quit must also reach a reconnecting or late Host.
+      this.exitMarkerPromise ??= writeDaemonStopMarker(
+        getLiveDiscoveryPath(resolve(this.config.discoveryDir)),
+        this.getInstanceIdentity(),
+      );
+      await this.exitMarkerPromise;
       await this.stopResources();
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(
         JSON.stringify({ stopped: true, instanceNonce: this.instanceNonce }),
       );
     } catch {
+      this.exitMarkerPromise = undefined;
       res.writeHead(500, { 'content-type': 'application/json' });
       res.end(
         JSON.stringify({ error: 'Qwen Live Harness shutdown cleanup failed.' }),

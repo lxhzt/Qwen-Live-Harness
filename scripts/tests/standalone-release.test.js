@@ -39,7 +39,9 @@ function resolveVersion({ version = daemon.version, branch = 'main' } = {}) {
 }
 
 describe('standalone release ownership', () => {
-  it('publishes only the committed, paired package versions from main', () => {
+  it.skipIf(
+    spawnSync('bash', ['--version'], { windowsHide: true }).status !== 0,
+  )('publishes only the committed, paired package versions from main', () => {
     expect(host.version).toBe(daemon.version);
     expect(resolveVersion().status).toBe(0);
     const mismatched = resolveVersion({ version: '999.0.0' });

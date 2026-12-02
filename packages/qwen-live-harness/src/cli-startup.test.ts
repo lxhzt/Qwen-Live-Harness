@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 /**
  * @license
  * Copyright 2026 Qwen
@@ -15,9 +16,9 @@ import { StartupError } from './startup.js';
 import { liveText } from './i18n/messages.js';
 
 const config = {
-  dataDir: '/synthetic/config',
-  discoveryDir: '/synthetic/discovery',
-  defaultCwd: '/synthetic/project',
+  dataDir: resolve('/synthetic/config'),
+  discoveryDir: resolve('/synthetic/discovery'),
+  defaultCwd: resolve('/synthetic/project'),
   language: 'en',
 } as LiveConfig;
 
@@ -83,7 +84,7 @@ describe('one-command application startup', () => {
     expect(f.dependencies.openHost).toHaveBeenCalledWith(
       expect.objectContaining({
         debug: true,
-        discoveryPath: '/synthetic/discovery/run/daemon.json',
+        discoveryPath: resolve('/synthetic/discovery/run/daemon.json'),
         connectOnly: true,
         owner: f.daemon.getInstanceIdentity(),
         onStage: expect.any(Function),
@@ -102,7 +103,7 @@ describe('one-command application startup', () => {
         protocolVersion: 9 as const,
         instanceNonce: 'abcdefghijklmnop',
         url: 'http://127.0.0.1:1234',
-        configPath: '/synthetic/config/config.json',
+        configPath: resolve('/synthetic/config/config.json'),
       },
     }));
     await expect(
@@ -209,7 +210,7 @@ describe('one-command application startup', () => {
         protocolVersion: 9,
         instanceNonce: 'abcdefghijklmnop',
         url: 'http://127.0.0.1:1234',
-        configPath: '/synthetic/config/config.json',
+        configPath: resolve('/synthetic/config/config.json'),
       },
     });
     f.dependencies.openHost = vi.fn(async () => ({

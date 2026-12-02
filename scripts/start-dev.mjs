@@ -79,6 +79,31 @@ async function findElectron(root) {
 }
 
 async function assertNoHost(executable) {
+  if (process.platform === 'win32') {
+    const { stdout } = await execute(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Get-Process | Select-Object Path | ConvertTo-Json -Compress',
+      ],
+      {
+        encoding: 'utf8',
+        timeout: 10_000,
+        windowsHide: true,
+      },
+    );
+    const parsed = JSON.parse(stdout || '[]');
+    const rows = Array.isArray(parsed) ? parsed : [parsed];
+    if (
+      rows.some((row) => row?.Path?.toLowerCase() === executable.toLowerCase())
+    )
+      throw new Error(
+        'A Qwen Live Harness Host is already running. Quit it before npm start.',
+      );
+    return;
+  }
   const { stdout } = await execute('/bin/ps', ['-axo', 'pid=,comm='], {
     encoding: 'utf8',
     timeout: 5_000,
@@ -113,6 +138,23 @@ export async function runDevelopment(options = {}, overrides = {}) {
     env: process.env,
     spawn,
     kill: process.kill.bind(process),
+    requestQuit: async (record) => {
+      const response = await fetch(new URL('/live/quit', record.url), {
+        method: 'POST',
+        signal: AbortSignal.timeout(2_000),
+        headers: {
+          authorization: 'Bearer ' + record.token,
+          'x-qwen-live-harness-nonce': record.instanceNonce,
+        },
+      });
+      if (!response.ok) throw new Error('Owned daemon refused shutdown.');
+    },
+    terminateTree: async (pid) => {
+      await execute('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
+        windowsHide: true,
+        timeout: 10_000,
+      });
+    },
     now: Date.now,
     sleep,
     loadRuntime,
@@ -123,11 +165,12 @@ export async function runDevelopment(options = {}, overrides = {}) {
     startupTimeoutMs: STARTUP_TIMEOUT_MS,
     ...overrides,
   };
-  if (!initializing && deps.platform !== 'darwin')
-    throw new Error('The source Host currently requires macOS.');
+  if (!initializing && !['darwin', 'win32'].includes(deps.platform))
+    throw new Error('The source Host currently requires macOS or Windows.');
   const children = new Set();
   let daemon;
   let host;
+  let shutdownTarget;
   const launch = (
     name,
     command,
@@ -137,10 +180,12 @@ export async function runDevelopment(options = {}, overrides = {}) {
     detached = true,
   ) => {
     signal?.throwIfAborted();
+    if (deps.platform === 'win32') detached = false;
     const child = deps.spawn(command, args, {
       cwd,
       env,
       shell: false,
+      ...(deps.platform === 'win32' ? { windowsHide: true } : {}),
       detached,
       stdio: 'inherit',
     });
@@ -182,6 +227,28 @@ export async function runDevelopment(options = {}, overrides = {}) {
       const deadline = deps.now() + milliseconds;
       while (groupAlive(owned) && deps.now() < deadline) await deps.sleep(25);
     };
+    if (deps.platform === 'win32') {
+      if (owned === daemon && shutdownTarget && groupAlive(owned)) {
+        try {
+          await deps.requestQuit(shutdownTarget);
+        } catch {
+          /* Fall back only to this launcher's owned process tree. */
+        }
+        await wait(5_000);
+      }
+      if (groupAlive(owned)) {
+        try {
+          await deps.terminateTree(owned.child.pid);
+        } catch (error) {
+          if (groupAlive(owned)) throw error;
+        }
+        await wait(2_000);
+        if (groupAlive(owned))
+          throw new Error('Owned Windows process did not stop.');
+      }
+      children.delete(owned);
+      return;
+    }
     send('SIGTERM');
     await wait(5_000);
     if (groupAlive(owned)) {
@@ -285,6 +352,8 @@ export async function runDevelopment(options = {}, overrides = {}) {
               'Another daemon won startup. Its session has been left untouched; close it before retrying.',
             );
           owner = current.record;
+          if (typeof owner.url === 'string' && owner.token)
+            shutdownTarget = owner;
           break;
         }
         if (deps.now() >= deadline)
@@ -356,7 +425,7 @@ async function main() {
   }
   if (options.help) {
     process.stdout.write(
-      'Usage: npm start -- [init] [--debug]\nWithout init: build and run daemon + Host from this checkout (macOS). Ctrl+C stops both.\nWith init (also npm run init): build the daemon and configure source development; do not install or launch Host.\n',
+      'Usage: npm start -- [init] [--debug]\nWithout init: build and run daemon + Host from this checkout (macOS or Windows). Ctrl+C stops both.\nWith init (also npm run init): build the daemon and configure source development; do not install or launch Host.\n',
     );
     return;
   }

@@ -110,10 +110,11 @@ export async function readDiscoveryFile(
   if (!fileStat.isFile() || fileStat.isSymbolicLink()) {
     return { kind: 'invalid', reason: 'discovery_not_regular_file' };
   }
-  if ((fileStat.mode & 0o777) !== 0o600) {
+  if (process.platform !== 'win32' && (fileStat.mode & 0o777) !== 0o600) {
     return { kind: 'invalid', reason: 'discovery_permissions' };
   }
   if (
+    process.platform !== 'win32' &&
     typeof process.getuid === 'function' &&
     fileStat.uid !== process.getuid()
   ) {

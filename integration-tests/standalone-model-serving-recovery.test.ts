@@ -265,6 +265,11 @@ it('recovers a model-serving failure after monitor admission without ending the 
     host.close();
     await live.dispose();
     await fakeDash.close();
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   }
 });

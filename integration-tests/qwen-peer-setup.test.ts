@@ -103,7 +103,13 @@ describe('peer setup and diagnostics through the public CLI', () => {
       server?.close((error) => (error ? reject(error) : resolve()));
       server?.closeAllConnections();
     });
-    if (temporary) await rm(temporary, { recursive: true, force: true });
+    if (temporary)
+      await rm(temporary, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      });
   });
 
   function acp() {
@@ -261,94 +267,101 @@ describe('peer setup and diagnostics through the public CLI', () => {
     expect(requests).toEqual([]);
   });
 
-  it('adds an independent peer backend, keeps the default ACP, and stores only the granted token environment name', async () => {
-    const original = await seed([acp()]);
-    const beforeHome = await snapshot(home);
-    const result = await run(
-      ['init', '--peers'],
-      [
-        { question: liveText('en', 'peerSetup.backend'), input: '\r' },
-        { question: liveText('en', 'peerSetup.enabled'), input: 'y' },
-        { question: liveText('en', 'peerSetup.name'), input: '\r' },
-        { question: liveText('en', 'peerSetup.url'), input: `${baseUrl}\r` },
-        {
-          question: liveText('en', 'peerSetup.serveToken'),
-          input: `${serveToken}\r`,
-        },
-        { question: liveText('en', 'peerSetup.home'), input: `${qwenHome}\r` },
-        { question: liveText('en', 'peerSetup.reports'), input: 'y' },
-        {
-          question: liveText('en', 'peerSetup.controller'),
-          input: '\x1b[B\r',
-        },
-        {
-          question: liveText('en', 'peerSetup.tokenEnv'),
-          input: `${ENV_NAME}\r`,
-        },
-      ],
-      { [ENV_NAME]: controllerToken },
-    );
-    expect(result.code).toBe(0);
-    expect(result.output).toContain(liveText('en', 'peerSetup.saved'));
-    expect(result.output).not.toContain(controllerToken);
-    expect(result.output).not.toContain(serveToken);
-    const configured = {
-      ...original,
-      backends: [
-        ...original.backends,
-        {
-          name: 'qwen-peers',
-          kind: 'qwen-code',
-          baseUrl,
-          token: serveToken,
-          peerDiscovery: {
-            qwenHome,
-            reports: true,
-            controllerTokenEnv: ENV_NAME,
+  // The pinned terminal SDK has no Windows inbox implementation.
+  it.skipIf(process.platform === 'win32')(
+    'adds an independent peer backend, keeps the default ACP, and stores only the granted token environment name',
+    async () => {
+      const original = await seed([acp()]);
+      const beforeHome = await snapshot(home);
+      const result = await run(
+        ['init', '--peers'],
+        [
+          { question: liveText('en', 'peerSetup.backend'), input: '\r' },
+          { question: liveText('en', 'peerSetup.enabled'), input: 'y' },
+          { question: liveText('en', 'peerSetup.name'), input: '\r' },
+          { question: liveText('en', 'peerSetup.url'), input: `${baseUrl}\r` },
+          {
+            question: liveText('en', 'peerSetup.serveToken'),
+            input: `${serveToken}\r`,
           },
-        },
-      ],
-    };
-    const bytes = await readFile(configPath, 'utf8');
-    expect(JSON.parse(bytes)).toEqual(configured);
-    expect(bytes).not.toContain(controllerToken);
-    expect(await snapshot(home)).toEqual(beforeHome);
-    expect(await readdir(data)).toEqual(['config.json']);
-    expect(requests).toEqual([]);
+          {
+            question: liveText('en', 'peerSetup.home'),
+            input: `${qwenHome}\r`,
+          },
+          { question: liveText('en', 'peerSetup.reports'), input: 'y' },
+          {
+            question: liveText('en', 'peerSetup.controller'),
+            input: '\x1b[B\r',
+          },
+          {
+            question: liveText('en', 'peerSetup.tokenEnv'),
+            input: `${ENV_NAME}\r`,
+          },
+        ],
+        { [ENV_NAME]: controllerToken },
+      );
+      expect(result.code).toBe(0);
+      expect(result.output).toContain(liveText('en', 'peerSetup.saved'));
+      expect(result.output).not.toContain(controllerToken);
+      expect(result.output).not.toContain(serveToken);
+      const configured = {
+        ...original,
+        backends: [
+          ...original.backends,
+          {
+            name: 'qwen-peers',
+            kind: 'qwen-code',
+            baseUrl,
+            token: serveToken,
+            peerDiscovery: {
+              qwenHome,
+              reports: true,
+              controllerTokenEnv: ENV_NAME,
+            },
+          },
+        ],
+      };
+      const bytes = await readFile(configPath, 'utf8');
+      expect(JSON.parse(bytes)).toEqual(configured);
+      expect(bytes).not.toContain(controllerToken);
+      expect(await snapshot(home)).toEqual(beforeHome);
+      expect(await readdir(data)).toEqual(['config.json']);
+      expect(requests).toEqual([]);
 
-    const unchanged = await run(
-      ['init', '--peers'],
-      [
-        { question: liveText('en', 'peerSetup.backend'), input: '\r' },
-        { question: liveText('en', 'peerSetup.enabled'), input: '\r' },
-        { question: liveText('en', 'peerSetup.home'), input: '\r' },
-        { question: liveText('en', 'peerSetup.reports'), input: '\r' },
-        { question: liveText('en', 'peerSetup.controller'), input: '\r' },
-      ],
-      { [ENV_NAME]: controllerToken },
-    );
-    expect(unchanged.code).toBe(0);
-    expect(unchanged.output).toContain(liveText('en', 'peerSetup.unchanged'));
-    expect(await readFile(configPath, 'utf8')).toBe(bytes);
+      const unchanged = await run(
+        ['init', '--peers'],
+        [
+          { question: liveText('en', 'peerSetup.backend'), input: '\r' },
+          { question: liveText('en', 'peerSetup.enabled'), input: '\r' },
+          { question: liveText('en', 'peerSetup.home'), input: '\r' },
+          { question: liveText('en', 'peerSetup.reports'), input: '\r' },
+          { question: liveText('en', 'peerSetup.controller'), input: '\r' },
+        ],
+        { [ENV_NAME]: controllerToken },
+      );
+      expect(unchanged.code).toBe(0);
+      expect(unchanged.output).toContain(liveText('en', 'peerSetup.unchanged'));
+      expect(await readFile(configPath, 'utf8')).toBe(bytes);
 
-    const disabled = await run(
-      ['init', '--peers'],
-      [
-        { question: liveText('en', 'peerSetup.backend'), input: '\r' },
-        { question: liveText('en', 'peerSetup.enabled'), input: 'n' },
-      ],
-    );
-    expect(disabled.code).toBe(0);
-    expect(JSON.parse(await readFile(configPath, 'utf8'))).toEqual({
-      ...original,
-      backends: [
-        ...original.backends,
-        { name: 'qwen-peers', kind: 'qwen-code', baseUrl, token: serveToken },
-      ],
-    });
-    expect(await snapshot(home)).toEqual(beforeHome);
-    expect(requests).toEqual([]);
-  });
+      const disabled = await run(
+        ['init', '--peers'],
+        [
+          { question: liveText('en', 'peerSetup.backend'), input: '\r' },
+          { question: liveText('en', 'peerSetup.enabled'), input: 'n' },
+        ],
+      );
+      expect(disabled.code).toBe(0);
+      expect(JSON.parse(await readFile(configPath, 'utf8'))).toEqual({
+        ...original,
+        backends: [
+          ...original.backends,
+          { name: 'qwen-peers', kind: 'qwen-code', baseUrl, token: serveToken },
+        ],
+      });
+      expect(await snapshot(home)).toEqual(beforeHome);
+      expect(requests).toEqual([]);
+    },
+  );
 
   it('leaves an ACP-only setup untouched when adding peers is declined', async () => {
     await seed([acp()]);
@@ -366,85 +379,105 @@ describe('peer setup and diagnostics through the public CLI', () => {
     expect(requests).toEqual([]);
   });
 
-  it('cancels late setup without partially changing a managed daemon or creating grants', async () => {
-    await seed([acp(), daemon()]);
-    const before = await snapshot(temporary);
-    const result = await run(
-      ['init', '--peers'],
-      [
-        { question: liveText('en', 'peerSetup.backend'), input: '\r' },
-        { question: liveText('en', 'peerSetup.enabled'), input: 'y' },
-        { question: liveText('en', 'peerSetup.home'), input: `${qwenHome}\r` },
-        { question: liveText('en', 'peerSetup.reports'), input: 'y' },
-        { question: liveText('en', 'peerSetup.controller'), input: '\x03' },
-      ],
-    );
-    expect(result.code).toBe(0);
-    expect(await snapshot(temporary)).toEqual(before);
-    expect(requests).toEqual([]);
-  });
-
-  it('preserves a concurrent edit instead of saving stale peer choices over it', async () => {
-    const original = await seed([acp(), daemon()]);
-    const external =
-      JSON.stringify({ ...original, externalEdit: 'keep this edit' }) + '\n';
-    const result = await run(
-      ['init', '--peers'],
-      [
-        { question: liveText('en', 'peerSetup.backend'), input: '\r' },
-        { question: liveText('en', 'peerSetup.enabled'), input: 'y' },
-        { question: liveText('en', 'peerSetup.home'), input: `${qwenHome}\r` },
-        { question: liveText('en', 'peerSetup.reports'), input: 'y' },
-        {
-          question: liveText('en', 'peerSetup.controller'),
-          input: '\r',
-          beforeInput: () => writeFile(configPath, external),
-        },
-      ],
-    );
-    expect(result.code).toBe(1);
-    expect(result.output).toContain(liveText('en', 'peerSetup.concurrentEdit'));
-    expect(await readFile(configPath, 'utf8')).toBe(external);
-    expect(await readdir(data)).toEqual(['config.json']);
-    expect(await snapshot(home)).toEqual({});
-    expect(requests).toEqual([]);
-  });
-
-  it('diagnoses configured peers without executing models, printing credentials or changing either home', async () => {
-    await seed([
-      acp(),
-      daemon({ qwenHome, reports: true, controllerTokenEnv: ENV_NAME }),
-    ]);
-    await writeFile(
-      join(qwenHome, 'settings.json'),
-      JSON.stringify({ agents: { crossSessionMessaging: true } }),
-    );
-    // Diagnosis must not mint, revoke, repair or infer validity from a grant file.
-    await writeFile(
-      join(qwenHome, 'peer-controllers.json'),
-      'user-owned grant file, intentionally opaque to doctor\n',
-    );
-    const before = await snapshot(temporary);
-    const result = await run(['doctor', '--peers'], [], {
-      [ENV_NAME]: controllerToken,
-    });
-    expect(result.code).toBe(0);
-    expect(result.output).toContain('existing-daemon');
-    expect(result.output).toContain(
-      liveText('en', 'peers.doctor.state.configured-unverified'),
-    );
-    expect(result.output).not.toContain(controllerToken);
-    expect(result.output).not.toContain(serveToken);
-    for (const argument of ['doctor', '--peers']) {
-      expect(result.output).not.toContain(
-        liveText('en', 'cli.unknownArgument', { argument }),
+  // The pinned terminal SDK has no Windows inbox implementation.
+  it.skipIf(process.platform === 'win32')(
+    'cancels late setup without partially changing a managed daemon or creating grants',
+    async () => {
+      await seed([acp(), daemon()]);
+      const before = await snapshot(temporary);
+      const result = await run(
+        ['init', '--peers'],
+        [
+          { question: liveText('en', 'peerSetup.backend'), input: '\r' },
+          { question: liveText('en', 'peerSetup.enabled'), input: 'y' },
+          {
+            question: liveText('en', 'peerSetup.home'),
+            input: `${qwenHome}\r`,
+          },
+          { question: liveText('en', 'peerSetup.reports'), input: 'y' },
+          { question: liveText('en', 'peerSetup.controller'), input: '\x03' },
+        ],
       );
-    }
-    expect(requests).toEqual([
-      { method: 'GET', url: '/capabilities', authorized: true },
-    ]);
-    expect(await snapshot(temporary)).toEqual(before);
-  });
+      expect(result.code).toBe(0);
+      expect(await snapshot(temporary)).toEqual(before);
+      expect(requests).toEqual([]);
+    },
+  );
+
+  // The pinned terminal SDK has no Windows inbox implementation.
+  it.skipIf(process.platform === 'win32')(
+    'preserves a concurrent edit instead of saving stale peer choices over it',
+    async () => {
+      const original = await seed([acp(), daemon()]);
+      const external =
+        JSON.stringify({ ...original, externalEdit: 'keep this edit' }) + '\n';
+      const result = await run(
+        ['init', '--peers'],
+        [
+          { question: liveText('en', 'peerSetup.backend'), input: '\r' },
+          { question: liveText('en', 'peerSetup.enabled'), input: 'y' },
+          {
+            question: liveText('en', 'peerSetup.home'),
+            input: `${qwenHome}\r`,
+          },
+          { question: liveText('en', 'peerSetup.reports'), input: 'y' },
+          {
+            question: liveText('en', 'peerSetup.controller'),
+            input: '\r',
+            beforeInput: () => writeFile(configPath, external),
+          },
+        ],
+      );
+      expect(result.code).toBe(1);
+      expect(result.output).toContain(
+        liveText('en', 'peerSetup.concurrentEdit'),
+      );
+      expect(await readFile(configPath, 'utf8')).toBe(external);
+      expect(await readdir(data)).toEqual(['config.json']);
+      expect(await snapshot(home)).toEqual({});
+      expect(requests).toEqual([]);
+    },
+  );
+
+  // The pinned terminal SDK has no Windows inbox implementation.
+  it.skipIf(process.platform === 'win32')(
+    'diagnoses configured peers without executing models, printing credentials or changing either home',
+    async () => {
+      await seed([
+        acp(),
+        daemon({ qwenHome, reports: true, controllerTokenEnv: ENV_NAME }),
+      ]);
+      await writeFile(
+        join(qwenHome, 'settings.json'),
+        JSON.stringify({ agents: { crossSessionMessaging: true } }),
+      );
+      // Diagnosis must not mint, revoke, repair or infer validity from a grant file.
+      await writeFile(
+        join(qwenHome, 'peer-controllers.json'),
+        'user-owned grant file, intentionally opaque to doctor\n',
+      );
+      const before = await snapshot(temporary);
+      const result = await run(['doctor', '--peers'], [], {
+        [ENV_NAME]: controllerToken,
+      });
+      expect(result.code).toBe(0);
+      expect(result.output).toContain('existing-daemon');
+      expect(result.output).toContain(
+        liveText('en', 'peers.doctor.state.configured-unverified'),
+      );
+      expect(result.output).not.toContain(controllerToken);
+      expect(result.output).not.toContain(serveToken);
+      for (const argument of ['doctor', '--peers']) {
+        expect(result.output).not.toContain(
+          liveText('en', 'cli.unknownArgument', { argument }),
+        );
+      }
+      expect(requests).toEqual([
+        { method: 'GET', url: '/capabilities', authorized: true },
+      ]);
+      expect(await snapshot(temporary)).toEqual(before);
+    },
+  );
 
   it('does not follow a serve redirect while diagnosing an unavailable Qwen home', async () => {
     await seed([

@@ -66,7 +66,13 @@ describe('standalone daemon with an external ACP process', () => {
     host?.close();
     await live?.dispose();
     await fakeDash?.close();
-    if (temporary) await rm(temporary, { recursive: true, force: true });
+    if (temporary)
+      await rm(temporary, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      });
   });
 
   async function tool(

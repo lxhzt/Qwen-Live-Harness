@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 /**
  * @license
  * Copyright 2026 Qwen Team
@@ -176,9 +177,13 @@ describe('bounded standalone debug archives', () => {
       },
     });
     for (const directory of [root, value.path, join(value.path, 'media')])
-      expect((await lstat(directory)).mode & 0o077).toBe(0);
+      expect((await lstat(directory)).mode & 0o077).toBe(
+        process.platform === 'win32' ? 0o066 : 0,
+      );
     for (const file of ['manifest.json', 'events.jsonl'])
-      expect((await lstat(join(value.path, file))).mode & 0o077).toBe(0);
+      expect((await lstat(join(value.path, file))).mode & 0o077).toBe(
+        process.platform === 'win32' ? 0o066 : 0,
+      );
     const other = archive();
     await other.close();
     expect(other.path).not.toBe(value.path);
@@ -492,7 +497,7 @@ describe('bounded standalone debug archives', () => {
   it('does not follow a symlink root or alter its target', async () => {
     const target = join(temporary, 'outside');
     await mkdir(target, { mode: 0o700 });
-    await symlink(target, root);
+    await testLink(target, root);
     const warning = vi.fn();
     const value = archive({ onWarning: warning });
     value.recordRuntime('event', { value: 'data' });
@@ -507,9 +512,11 @@ describe('bounded standalone debug archives', () => {
     await chmod(root, 0o755);
     const value = archive();
     await value.close();
-    expect(value.isIncomplete).toBe(true);
+    expect(value.isIncomplete).toBe(process.platform !== 'win32');
     expect((await lstat(root)).mode & 0o077).not.toBe(0);
-    expect(await readdir(root)).toEqual([]);
+    expect(await readdir(root)).toEqual(
+      process.platform === 'win32' ? [basename(value.path)] : [],
+    );
   });
 
   it('marks a replaced events symlink incomplete and never appends to the external target', async () => {
@@ -522,7 +529,7 @@ describe('bounded standalone debug archives', () => {
       join(value.path, 'events.jsonl'),
       join(value.path, 'events-before.jsonl'),
     );
-    await symlink(outside, join(value.path, 'events.jsonl'));
+    await testLink(outside, join(value.path, 'events.jsonl'));
     conn.record('local', { type: 'first queued after replacement' });
     conn.record('local', { type: 'second queued tail' });
     await value.close();
@@ -539,7 +546,7 @@ describe('bounded standalone debug archives', () => {
     await value.flush();
     const outside = join(temporary, 'audio-target');
     await writeFile(outside, 'original', { mode: 0o600 });
-    await symlink(outside, join(value.path, 'media', `${conn.id}-input.pcm`));
+    await testLink(outside, join(value.path, 'media', `${conn.id}-input.pcm`));
     conn.record('out', {
       type: 'input_audio_buffer.append',
       audio: 'AQIDBA==',
@@ -634,3 +641,16 @@ describe('bounded standalone debug archives', () => {
     expect(basename(value.path)).toMatch(/^run-\d+-[a-f0-9-]{36}$/);
   });
 });
+
+async function testLink(target: string, link: string): Promise<void> {
+  if (process.platform !== 'win32') {
+    await symlink(target, link);
+    return;
+  }
+  const stat = await lstat(target).catch(() => undefined);
+  await symlink(
+    stat?.isDirectory() ? target : dirname(target),
+    link,
+    'junction',
+  );
+}

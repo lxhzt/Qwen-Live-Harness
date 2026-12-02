@@ -12,6 +12,7 @@ import {
   assertCliHelp,
   assertInstalledNotices,
   assertPackageContents,
+  parsePackResult,
 } from '../check-package.mjs';
 import { liveText } from '../../packages/qwen-live-harness/src/i18n/messages.ts';
 
@@ -200,4 +201,17 @@ describe('npm package content guard', () => {
     await rm(join(installed, 'dist/LICENSE'));
     expect(() => assertInstalledNotices(installed, expected)).toThrow();
   });
+});
+
+it('accepts npm pack arrays and npm 12 keyed manifests without accepting ambiguous output', () => {
+  const packed = { name: 'qwen-live-harness', filename: 'test.tgz', files: [] };
+  expect(parsePackResult(JSON.stringify([packed]))).toEqual(packed);
+  expect(
+    parsePackResult(JSON.stringify({ 'qwen-live-harness': packed })),
+  ).toEqual(packed);
+  expect(() => parsePackResult('[]')).toThrow(/exactly one/);
+  expect(() => parsePackResult(JSON.stringify([packed, packed]))).toThrow(
+    /exactly one/,
+  );
+  expect(() => parsePackResult('{"error":"failure"}')).toThrow(/Invalid/);
 });

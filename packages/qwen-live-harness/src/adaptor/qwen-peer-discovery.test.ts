@@ -68,7 +68,7 @@ describe('Qwen peer discovery', () => {
     ]);
     const open = vi.fn(async () => peer);
     const discovery = new QwenPeerDiscovery(
-      { qwenHome: '/isolated/qwen' },
+      { qwenHome: path.resolve('/isolated/qwen') },
       'qwen',
       open,
     );
@@ -77,7 +77,7 @@ describe('Qwen peer discovery', () => {
     await discovery.start('call-1');
     expect(open).toHaveBeenCalledWith({
       name: 'live-qwen',
-      qwenHome: '/isolated/qwen',
+      qwenHome: path.resolve('/isolated/qwen'),
     });
     const rows = await discovery.list();
     expect(rows).toHaveLength(1);
@@ -96,7 +96,7 @@ describe('Qwen peer discovery', () => {
   it('keeps handles stable but scopes identical session ids to home and process incarnation', async () => {
     const peer = endpoint();
     const a = new QwenPeerDiscovery(
-      { qwenHome: '/scope/a' },
+      { qwenHome: path.resolve('/scope/a') },
       'qwen',
       async () => peer,
     );
@@ -120,7 +120,7 @@ describe('Qwen peer discovery', () => {
 
   it('does not confuse equal display names or expose control characters in names and directories', async () => {
     const discovery = new QwenPeerDiscovery(
-      { qwenHome: '/scope/a' },
+      { qwenHome: path.resolve('/scope/a') },
       'qwen',
       async () =>
         endpoint([
@@ -152,7 +152,7 @@ describe('Qwen peer discovery', () => {
     });
     const open = vi.fn(() => binding);
     const discovery = new QwenPeerDiscovery(
-      { qwenHome: '/scope/a' },
+      { qwenHome: path.resolve('/scope/a') },
       'qwen',
       open,
     );
@@ -171,7 +171,7 @@ describe('Qwen peer discovery', () => {
     const next = endpoint();
     const open = vi.fn().mockResolvedValueOnce(old).mockResolvedValueOnce(next);
     const discovery = new QwenPeerDiscovery(
-      { qwenHome: '/scope/a' },
+      { qwenHome: path.resolve('/scope/a') },
       'qwen',
       open,
     );
@@ -199,7 +199,7 @@ describe('Qwen peer discovery', () => {
       .mockRejectedValueOnce(new Error('bind failed'))
       .mockResolvedValue(peer);
     const discovery = new QwenPeerDiscovery(
-      { qwenHome: '/scope/a' },
+      { qwenHome: path.resolve('/scope/a') },
       'qwen',
       open,
     );
@@ -221,20 +221,20 @@ describe('Qwen peer discovery', () => {
         procStart: null,
         pidNs: null,
         qwenVersion: null,
-        ipcPath: '/selected.sock',
+        ipcPath: testIpc('/selected.sock'),
       },
     ]);
     const sendFrame = vi.fn(async () => {});
     const open = vi.fn(async () => endpoint());
     const discovery = new QwenPeerDiscovery(
-      { qwenHome: '/scope/a', controllerToken: token },
+      { qwenHome: path.resolve('/scope/a'), controllerToken: token },
       'qwen',
       open,
       {
         readRecords,
         sendFrame,
         startInbox: async () => ({
-          socketPath: '/receipts.sock',
+          socketPath: testIpc('/receipts.sock'),
           close: async () => {},
           closeSync: () => {},
         }),
@@ -262,7 +262,7 @@ describe('Qwen peer discovery', () => {
     expect(sizes.at(-1)).toBe(0);
     expect(open).toHaveBeenCalledWith({
       name: 'live-qwen',
-      qwenHome: '/scope/a',
+      qwenHome: path.resolve('/scope/a'),
     });
     unsubscribe();
     await discovery.close();
@@ -272,7 +272,7 @@ describe('Qwen peer discovery', () => {
     const token = `qpc_${'a'.repeat(64)}`;
     const peer = endpoint();
     const discovery = new QwenPeerDiscovery(
-      { qwenHome: '/scope/a', controllerToken: token },
+      { qwenHome: path.resolve('/scope/a'), controllerToken: token },
       'qwen',
       async () => peer,
       {
@@ -295,7 +295,9 @@ describe('Qwen peer discovery', () => {
     await discovery.close();
   });
 
-  it.each([undefined, `qpc_${'a'.repeat(64)}`])(
+  it
+    .skipIf(process.platform === 'win32')
+    .each([undefined, `qpc_${'a'.repeat(64)}`])(
     'receives call-scoped reports and preserves terminal control capabilities (token: %s)',
     async (controllerToken) => {
       const home = await mkdtemp(
@@ -385,56 +387,70 @@ describe('Qwen peer discovery', () => {
     },
   );
 
-  it('refuses reports during a late startup and removes that endpoint if its call stops before startup finishes', async () => {
-    const home = await mkdtemp(path.join(tmpdir(), 'qwen-report-start-'));
-    cleanups.push(() => rm(home, { recursive: true, force: true }));
-    const sender = await PeerEndpoint.start({
-      qwenHome: home,
-      name: 'terminal',
-      kind: 'tui',
-      keepAlive: false,
-    });
-    cleanups.push(() => sender.close());
-    let registered!: () => void;
-    const hasRegistered = new Promise<void>((resolve) => {
-      registered = resolve;
-    });
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const originalStart = QwenPeerReports.start.bind(QwenPeerReports);
-    let late!: QwenPeerReports;
-    vi.spyOn(QwenPeerReports, 'start').mockImplementation(async (...args) => {
-      late = await originalStart(...args);
-      registered();
-      await gate;
-      return late;
-    });
-    const discovery = new QwenPeerDiscovery(
-      { qwenHome: home, reports: true },
-      'qwen',
-    );
-    cleanups.push(async () => {
+  // The pinned terminal SDK has no Windows inbox implementation.
+  it.skipIf(process.platform === 'win32')(
+    'refuses reports during a late startup and removes that endpoint if its call stops before startup finishes',
+    async () => {
+      const home = await mkdtemp(path.join(tmpdir(), 'qwen-report-start-'));
+      cleanups.push(() => rm(home, { recursive: true, force: true }));
+      const sender = await PeerEndpoint.start({
+        qwenHome: home,
+        name: 'terminal',
+        kind: 'tui',
+        keepAlive: false,
+      });
+      cleanups.push(() => sender.close());
+      let registered!: () => void;
+      const hasRegistered = new Promise<void>((resolve) => {
+        registered = resolve;
+      });
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const originalStart = QwenPeerReports.start.bind(QwenPeerReports);
+      let late!: QwenPeerReports;
+      vi.spyOn(QwenPeerReports, 'start').mockImplementation(async (...args) => {
+        late = await originalStart(...args);
+        registered();
+        await gate;
+        return late;
+      });
+      const discovery = new QwenPeerDiscovery(
+        { qwenHome: home, reports: true },
+        'qwen',
+      );
+      cleanups.push(async () => {
+        release();
+        await discovery.close();
+      });
+      const received = vi.fn(() => true);
+      discovery.subscribeReports(received);
+      const starting = discovery.start('old-call');
+      await hasRegistered;
+      const address = `${late.name} [${peerRef(late.sessionId)}]`;
+      expect(await sendReport(sender, address, 'While starting')).toMatchObject(
+        {
+          status: 'refused',
+        },
+      );
+      const stopping = discovery.stop('old-call');
       release();
-      await discovery.close();
-    });
-    const received = vi.fn(() => true);
-    discovery.subscribeReports(received);
-    const starting = discovery.start('old-call');
-    await hasRegistered;
-    const address = `${late.name} [${peerRef(late.sessionId)}]`;
-    expect(await sendReport(sender, address, 'While starting')).toMatchObject({
-      status: 'refused',
-    });
-    const stopping = discovery.stop('old-call');
-    release();
-    await starting;
-    await stopping;
-    expect(received).not.toHaveBeenCalled();
-    expect(
-      (await sender.list()).some((entry) => entry.sessionId === late.sessionId),
-    ).toBe(false);
-    expect(await discovery.list()).toEqual([]);
-  });
+      await starting;
+      await stopping;
+      expect(received).not.toHaveBeenCalled();
+      expect(
+        (await sender.list()).some(
+          (entry) => entry.sessionId === late.sessionId,
+        ),
+      ).toBe(false);
+      expect(await discovery.list()).toEqual([]);
+    },
+  );
 });
+
+function testIpc(value: string): string {
+  return process.platform === 'win32'
+    ? '\\\\.\\pipe\\flowpilot-test-' + process.pid + '-' + path.basename(value)
+    : value;
+}

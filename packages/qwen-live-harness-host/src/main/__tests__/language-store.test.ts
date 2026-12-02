@@ -18,7 +18,10 @@ it('persists the local locale privately and falls back for absent or invalid cac
     assert.equal(readHostLanguage(path), 'en');
     saveHostLanguage(path, 'zh-CN');
     assert.equal(readHostLanguage(path), 'zh-CN');
-    assert.equal(statSync(path).mode & 0o777, 0o600);
+    assert.equal(
+      statSync(path).mode & 0o777,
+      process.platform === 'win32' ? 0o666 : 0o600,
+    );
     assert.throws(() => saveHostLanguage(path, 'fr' as never));
     assert.equal(readHostLanguage(path), 'zh-CN');
     assert.deepEqual(readdirSync(directory), ['language.json']);

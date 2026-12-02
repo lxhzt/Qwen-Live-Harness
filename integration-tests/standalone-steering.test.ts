@@ -89,7 +89,13 @@ describe('standalone daemon steering an ACP turn mid-flight', () => {
     host?.close();
     await live?.dispose();
     await fakeDash?.close();
-    if (temporary) await rm(temporary, { recursive: true, force: true });
+    if (temporary)
+      await rm(temporary, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      });
   });
 
   async function handoff(request: string, task: string, callId: string) {

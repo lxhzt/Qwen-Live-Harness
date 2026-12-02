@@ -131,7 +131,13 @@ describePeers(
             serve.close(() => resolve());
             serve.closeAllConnections();
           });
-        if (temporary) await rm(temporary, { recursive: true, force: true });
+        if (temporary)
+          await rm(temporary, {
+            recursive: true,
+            force: true,
+            maxRetries: 10,
+            retryDelay: 100,
+          });
       }
     });
 

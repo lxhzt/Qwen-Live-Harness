@@ -10,3 +10,8 @@ coverage/
 .env.*
 !.env.example
 *.log
+
+.flowpilot/
+.windows-tools/
+workspace/
+API.txt
