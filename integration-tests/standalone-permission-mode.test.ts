@@ -29,7 +29,14 @@ afterEach(async () => {
 
 async function boot(mode: 'ask' | 'allow-all') {
   const directory = await mkdtemp(join(tmpdir(), 'qwen-live-permission-mode-'));
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  cleanups.push(() =>
+    rm(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    }),
+  );
   const dataDir = join(directory, 'data');
   const discoveryDir = join(directory, 'discovery');
   await mkdir(dataDir);

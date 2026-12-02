@@ -101,7 +101,7 @@ function safeTarget(configPath: string): {
     !directory.isDirectory() ||
     directory.isSymbolicLink() ||
     (process.getuid && directory.uid !== process.getuid()) ||
-    (directory.mode & 0o022) !== 0
+    (process.platform !== 'win32' && (directory.mode & 0o022) !== 0)
   ) {
     throw new Error('Theme configuration directory is not safe.');
   }

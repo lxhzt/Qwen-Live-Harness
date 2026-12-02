@@ -277,7 +277,7 @@ export class AppshotCaptureService {
     if (
       !directoryStat.isDirectory() ||
       directoryStat.isSymbolicLink() ||
-      (directoryStat.mode & 0o077) !== 0
+      (process.platform !== 'win32' && (directoryStat.mode & 0o077) !== 0)
     ) {
       throw new Error('The Appshot capture directory is not private.');
     }
@@ -296,7 +296,7 @@ export class AppshotCaptureService {
         stat.isSymbolicLink() ||
         stat.size <= 0 ||
         stat.size > MAX_SCREENSHOT_BYTES ||
-        (stat.mode & 0o077) !== 0
+        (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)
       ) {
         throw new Error('Appshot wrote an invalid screenshot file.');
       }

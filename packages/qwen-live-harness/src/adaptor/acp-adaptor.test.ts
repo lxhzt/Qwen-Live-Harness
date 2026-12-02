@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 /**
  * @license
  * Copyright 2026 Qwen
@@ -1068,7 +1069,7 @@ describe('AcpAdaptor real child lifecycle', () => {
       name: 'acp',
       command: process.execPath,
       args: [fixturePath],
-      defaultCwd: '/tmp',
+      defaultCwd: tmpdir(),
       logger,
     });
   }
@@ -1078,7 +1079,7 @@ describe('AcpAdaptor real child lifecycle', () => {
     adaptors.push(adaptor);
     await adaptor.preflight();
     expect(adaptor.capabilities().imageInput).toBe(true);
-    const handle = await adaptor.createSession({ cwd: '/tmp' });
+    const handle = await adaptor.createSession({ cwd: tmpdir() });
 
     const collector = eventCollector(adaptor, handle.id);
     const receipt = await adaptor.prompt(handle, [
@@ -1130,7 +1131,7 @@ describe('AcpAdaptor real child lifecycle', () => {
       name: 'acp',
       command: process.execPath,
       args: [fixturePath],
-      defaultCwd: '/tmp',
+      defaultCwd: tmpdir(),
       logger,
       env: { FAKE_ACP_MODE: 'crash-after-init' },
     });

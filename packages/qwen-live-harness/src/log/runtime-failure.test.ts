@@ -118,7 +118,11 @@ describe('runtime failure diagnostics', () => {
     );
     const target = join(root, 'must-not-write');
     const next = new RuntimeFailureLog(root);
-    await symlink(target, next.filePath);
+    await symlink(
+      process.platform === 'win32' ? root : target,
+      next.filePath,
+      process.platform === 'win32' ? 'junction' : undefined,
+    );
     expect(next.write(fixture)).toBe(false);
     await expect(readFile(target)).rejects.toMatchObject({ code: 'ENOENT' });
   });

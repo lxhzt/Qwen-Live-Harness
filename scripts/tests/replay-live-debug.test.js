@@ -466,21 +466,33 @@ describe('offline debug archive inspector', () => {
     const f = await fixture();
     const target = path.join(f.directory, 'target.pcm');
     await writeFile(target, f.bytes);
-    await symlink(target, path.join(f.run, 'media', 'linked.pcm'));
+    await symlink(
+      process.platform === 'win32' ? f.directory : target,
+      path.join(f.run, 'media', 'linked.pcm'),
+      process.platform === 'win32' ? 'junction' : undefined,
+    );
     f.reference.$media = 'media/linked.pcm';
     f.reference.byteOffset = 0;
     await f.flush();
     expect((await inspectArchive(f.run)).issues).toContainEqual(
       expect.objectContaining({ code: 'archive_symlink_or_nonregular_file' }),
     );
-    await symlink(f.directory, path.join(f.run, 'media', 'linked-dir'));
+    await symlink(
+      f.directory,
+      path.join(f.run, 'media', 'linked-dir'),
+      process.platform === 'win32' ? 'junction' : undefined,
+    );
     f.reference.$media = 'media/linked-dir/target.pcm';
     await f.flush();
     expect((await inspectArchive(f.run)).issues).toContainEqual(
       expect.objectContaining({ code: 'archive_symlink_or_nonregular_file' }),
     );
     await rm(path.join(f.run, 'events.jsonl'));
-    await symlink(target, path.join(f.run, 'events.jsonl'));
+    await symlink(
+      process.platform === 'win32' ? f.directory : target,
+      path.join(f.run, 'events.jsonl'),
+      process.platform === 'win32' ? 'junction' : undefined,
+    );
     await expect(inspectArchive(f.run)).rejects.toThrow(
       'archive_symlink_or_nonregular_file',
     );
@@ -565,10 +577,12 @@ describe('offline connection export', () => {
     expect(await readFile(path.join(destination, reference.$media))).toEqual(
       f.bytes,
     );
-    expect((await stat(destination)).mode & 0o777).toBe(0o700);
+    expect((await stat(destination)).mode & 0o777).toBe(
+      process.platform === 'win32' ? 0o666 : 0o700,
+    );
     expect(
       (await stat(path.join(destination, 'requests.json'))).mode & 0o777,
-    ).toBe(0o600);
+    ).toBe(process.platform === 'win32' ? 0o666 : 0o600);
     const manifest = JSON.parse(
       await readFile(path.join(destination, 'manifest.json'), 'utf8'),
     );

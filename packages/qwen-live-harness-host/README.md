@@ -178,3 +178,38 @@ Maintainers configure:
 ## License
 
 [Apache License 2.0](../../LICENSE).
+
+## Windows source development
+
+This fork supports Windows through the existing Electron Host and daemon. The renderer, layouts and IPC stay shared. Use Node.js 22.13 or newer and run from the repository root:
+
+```powershell
+npm ci
+npm ci --prefix packages/qwen-live-harness-host
+npm run init
+npm start
+```
+
+Screen capture uses Electron desktopCapturer instead of compiling Appshot. Select a display in the existing settings. Foreground accessibility text extraction and discovery of independently running Qwen terminals are not available in this Windows implementation. Use an ACP backend for delegated work. The macOS installer, signing and release commands remain macOS-specific; Windows currently runs from source.
+
+The Windows launcher uses only its own child process IDs for cleanup. API credentials remain in the daemon environment or private configuration; never place them in renderer assets or commit them. A DeepSeek backend can use Qwen Code in ACP mode with OpenAI authentication, a DeepSeek base URL and a model available to the account. Use a separate Qwen home and retain permission mode ask. Memory updater and context summaries can use the same DeepSeek connection; image observation still needs the multimodal provider.
+
+Type checks, fake-service tests and builds do not verify physical microphone, camera, playback, display capture quality or API billing. These require user acceptance testing.
+
+### Aliyun + DeepSeek profile
+
+After installing both package dependency trees, the following replaces the generic initialization wizard for this provider combination. Set credentials locally; do not paste them into a repository file. Run in one PowerShell session from the repository root. The generated profile contains no keys, and the same environment variables are needed on later launches. The DeepSeek model ID is editable in the private configuration if account availability changes.
+
+```powershell
+npm install --prefix .windows-tools @qwen-code/qwen-code@0.29.2 --cache .windows-tools/npm-cache
+$env:DASHSCOPE_API_KEY = "<Aliyun API key>"
+$env:DEEPSEEK_API_KEY = "<DeepSeek API key>"
+$env:OPENAI_API_KEY = $env:DEEPSEEK_API_KEY
+$env:ALIYUN_WORKSPACE_ID = "<Beijing workspace ID>"
+$env:QWEN_LIVE_HARNESS_DATA_DIR = Join-Path $PWD ".flowpilot"
+$env:QWEN_LIVE_HARNESS_DISCOVERY_DIR = $env:QWEN_LIVE_HARNESS_DATA_DIR
+npm run configure:windows
+npm start
+```
+
+Runtime data, local agent tooling and the default task workspace are ignored by Git. Existing configurations are never overwritten by the generator. No API request is made during configuration.

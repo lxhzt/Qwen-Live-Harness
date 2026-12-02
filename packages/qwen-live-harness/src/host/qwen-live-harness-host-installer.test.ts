@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 /**
  * @license
  * Copyright 2026 Qwen
@@ -612,7 +613,8 @@ describe('LiveHostInstaller', () => {
         '--args',
         '--live-harness-debug',
         '--qwen-live-harness-connect-only',
-        '--qwen-live-harness-discovery-file=/tmp/harness-launch/run/daemon.json',
+        '--qwen-live-harness-discovery-file=' +
+          resolve('/tmp/harness-launch/run/daemon.json'),
         '--qwen-live-harness-owner=4321:abcdefghijklmnop',
       ],
       expect.objectContaining({ signal: controller.signal }),

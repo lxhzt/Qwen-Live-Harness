@@ -24,7 +24,7 @@ import { qwenPeerHandleId } from './qwen-peer-controller.js';
 import { QwenPeerReports } from './qwen-peer-reports.js';
 import type { PeerSessionReport } from './types.js';
 
-const HOME = '/isolated/reports';
+const HOME = path.resolve('/isolated/reports');
 const record: SessionRecord = {
   schemaVersion: 1,
   sessionId: 'terminal-session',
@@ -36,7 +36,7 @@ const record: SessionRecord = {
   startedAt: 1000,
   qwenVersion: '0.23.3',
   kind: 'tui',
-  ipcPath: '/terminal.sock',
+  ipcPath: testIpc('/terminal.sock'),
   ipcToken: 'private-reply-token',
 };
 const target = {
@@ -56,7 +56,7 @@ async function setup() {
   let now = 1000;
   let receive!: PeerInboxOptions['onFrame'];
   const inbox = {
-    socketPath: '/report-inbox.sock',
+    socketPath: testIpc('/report-inbox.sock'),
     close: vi.fn(async () => {}),
     closeSync: vi.fn(),
   };
@@ -408,12 +408,12 @@ describe('Qwen peer reports', () => {
   it('bounds total admissions even when a sender changes its claimed socket', async () => {
     const h = await setup();
     for (let index = 0; index < 20; index += 1) {
-      h.receive({ ...h.frame(), from: `/sender-${index}.sock` });
+      h.receive({ ...h.frame(), from: testIpc(`/sender-${index}.sock`) });
       expect(await h.waitReplies(index + 1)).toMatchObject({
         status: 'delivered',
       });
     }
-    h.receive({ ...h.frame(), from: '/another-sender.sock' });
+    h.receive({ ...h.frame(), from: testIpc('/another-sender.sock') });
     expect(await h.waitReplies(21)).toMatchObject({
       status: 'dropped',
       dropReason: 'rate-limited',
@@ -431,7 +431,7 @@ describe('Qwen peer reports', () => {
     );
     for (let index = 0; index < 32; index += 1) {
       if (index === 20) h.setNow(61_001);
-      h.receive({ ...h.frame(), from: `/pending-${index}.sock` });
+      h.receive({ ...h.frame(), from: testIpc(`/pending-${index}.sock`) });
     }
     expect(h.readRecords).toHaveBeenCalledTimes(32);
     h.receive(h.frame());
@@ -559,92 +559,102 @@ describe('Qwen peer reports', () => {
 });
 
 describe('Qwen report public IPC', () => {
-  it('round-trips SDK sends and receipts through a discoverable, isolated report endpoint', async () => {
-    const home = await mkdtemp(path.join(tmpdir(), 'qwen-reports-'));
-    cleanups.push(() => rm(home, { recursive: true, force: true }));
-    const received: PeerSessionReport[] = [];
-    let accept = true;
-    const reports = await QwenPeerReports.start({
-      qwenHome: home,
-      adaptor: 'qwen',
-      callId: 'real-call',
-      isActive: () => true,
-      hasSink: () => true,
-      onReport: (report) => {
-        if (accept) received.push(report);
-        return accept;
-      },
-    });
-    cleanups.push(() => reports.close());
-    const sender = await PeerEndpoint.start({
-      name: 'actual-terminal',
-      kind: 'tui',
-      qwenHome: home,
-      keepAlive: false,
-    });
-    cleanups.push(() => sender.close());
-    expect(
-      (await sender.list()).some(
-        (peer) =>
-          peer.sessionId === reports.sessionId && peer.kind === 'external',
-      ),
-    ).toBe(true);
-    expect(
-      (await reports.list()).some(
-        (peer) => peer.sessionId === sender.sessionId,
-      ),
-    ).toBe(true);
-    const senderRecord = (
-      await readLiveSessionRecords(sessionRegistryDir(home))
-    ).find((entry) => entry.sessionId === sender.sessionId)!;
-    const context = reports.createReportContext({
-      id: qwenPeerHandleId(home, senderRecord),
-      adaptor: 'qwen',
-      instructionOnly: true,
-    })!;
-    const sent = await sender.send({
-      to: reports.address,
-      content: envelope(context.id, 'Build finished', 'result'),
-    });
-    expect(sent.kind).toBe('sent');
-    if (sent.kind !== 'sent') throw new Error('Report was not written');
-    expect(
-      await sender.awaitReceipt(sent.msgId, { timeoutMs: 2000 }),
-    ).toMatchObject({ status: 'delivered' });
-    expect(received).toHaveLength(1);
-    expect(received[0]).toMatchObject({
-      callId: 'real-call',
-      source: 'actual-terminal',
-      sourceStatus: 'matched',
-      sourceSessionId: sender.sessionId,
-      correlationId: context.id,
-      category: 'result',
-      text: 'Build finished',
-    });
-    accept = false;
-    const full = await sender.send({
-      to: reports.address,
-      content: 'Another progress report',
-    });
-    if (full.kind !== 'sent') throw new Error('Report was not written');
-    expect(
-      await sender.awaitReceipt(full.msgId, { timeoutMs: 2000 }),
-    ).toMatchObject({ status: 'dropped', dropReason: 'queue-full' });
-    const oversized = await sender.send({
-      to: reports.address,
-      content: 'x'.repeat(2001),
-    });
-    if (oversized.kind !== 'sent') throw new Error('Report was not written');
-    expect(
-      await sender.awaitReceipt(oversized.msgId, { timeoutMs: 2000 }),
-    ).toMatchObject({ status: 'refused' });
-    await reports.close();
-    expect(
-      (await sender.list()).some(
-        (peer) => peer.sessionId === reports.sessionId,
-      ),
-    ).toBe(false);
-    await sender.close();
-    expect(await readdir(sessionRegistryDir(home))).toEqual([]);
-  });
+  // The pinned terminal SDK has no Windows inbox implementation.
+  it.skipIf(process.platform === 'win32')(
+    'round-trips SDK sends and receipts through a discoverable, isolated report endpoint',
+    async () => {
+      const home = await mkdtemp(path.join(tmpdir(), 'qwen-reports-'));
+      cleanups.push(() => rm(home, { recursive: true, force: true }));
+      const received: PeerSessionReport[] = [];
+      let accept = true;
+      const reports = await QwenPeerReports.start({
+        qwenHome: home,
+        adaptor: 'qwen',
+        callId: 'real-call',
+        isActive: () => true,
+        hasSink: () => true,
+        onReport: (report) => {
+          if (accept) received.push(report);
+          return accept;
+        },
+      });
+      cleanups.push(() => reports.close());
+      const sender = await PeerEndpoint.start({
+        name: 'actual-terminal',
+        kind: 'tui',
+        qwenHome: home,
+        keepAlive: false,
+      });
+      cleanups.push(() => sender.close());
+      expect(
+        (await sender.list()).some(
+          (peer) =>
+            peer.sessionId === reports.sessionId && peer.kind === 'external',
+        ),
+      ).toBe(true);
+      expect(
+        (await reports.list()).some(
+          (peer) => peer.sessionId === sender.sessionId,
+        ),
+      ).toBe(true);
+      const senderRecord = (
+        await readLiveSessionRecords(sessionRegistryDir(home))
+      ).find((entry) => entry.sessionId === sender.sessionId)!;
+      const context = reports.createReportContext({
+        id: qwenPeerHandleId(home, senderRecord),
+        adaptor: 'qwen',
+        instructionOnly: true,
+      })!;
+      const sent = await sender.send({
+        to: reports.address,
+        content: envelope(context.id, 'Build finished', 'result'),
+      });
+      expect(sent.kind).toBe('sent');
+      if (sent.kind !== 'sent') throw new Error('Report was not written');
+      expect(
+        await sender.awaitReceipt(sent.msgId, { timeoutMs: 2000 }),
+      ).toMatchObject({ status: 'delivered' });
+      expect(received).toHaveLength(1);
+      expect(received[0]).toMatchObject({
+        callId: 'real-call',
+        source: 'actual-terminal',
+        sourceStatus: 'matched',
+        sourceSessionId: sender.sessionId,
+        correlationId: context.id,
+        category: 'result',
+        text: 'Build finished',
+      });
+      accept = false;
+      const full = await sender.send({
+        to: reports.address,
+        content: 'Another progress report',
+      });
+      if (full.kind !== 'sent') throw new Error('Report was not written');
+      expect(
+        await sender.awaitReceipt(full.msgId, { timeoutMs: 2000 }),
+      ).toMatchObject({ status: 'dropped', dropReason: 'queue-full' });
+      const oversized = await sender.send({
+        to: reports.address,
+        content: 'x'.repeat(2001),
+      });
+      if (oversized.kind !== 'sent') throw new Error('Report was not written');
+      expect(
+        await sender.awaitReceipt(oversized.msgId, { timeoutMs: 2000 }),
+      ).toMatchObject({ status: 'refused' });
+      await reports.close();
+      expect(
+        (await sender.list()).some(
+          (peer) => peer.sessionId === reports.sessionId,
+        ),
+      ).toBe(false);
+      await sender.close();
+      expect(await readdir(sessionRegistryDir(home))).toEqual([]);
+    },
+  );
 });
+
+function testIpc(value: string): string {
+  return process.platform === 'win32'
+    ? '\\\\.\\pipe\\flowpilot-test-' + process.pid + '-' + path.basename(value)
+    : value;
+}

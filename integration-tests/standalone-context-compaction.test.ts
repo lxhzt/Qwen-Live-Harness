@@ -290,7 +290,12 @@ it.each(['success', 'summary_failure'] as const)(
       host.close();
       await live.dispose();
       await fakeDash.close();
-      await rm(directory, { recursive: true, force: true });
+      await rm(directory, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      });
     }
   },
 );

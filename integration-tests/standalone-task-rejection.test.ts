@@ -48,7 +48,12 @@ it('mutes a false task-success continuation, reads the runtime rejection, and ke
     resources.host?.close();
     await resources.live?.dispose();
     await fakeDash.close();
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   });
   const live = await spawnQwenLiveHarness({
     dataDir,

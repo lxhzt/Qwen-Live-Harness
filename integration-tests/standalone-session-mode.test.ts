@@ -75,14 +75,24 @@ async function bootModeStack(sessionMode?: string): Promise<ModeStack> {
         host.close();
         await live.dispose();
         await fakeDash.close();
-        await rm(temporary, { recursive: true, force: true });
+        await rm(temporary, {
+          recursive: true,
+          force: true,
+          maxRetries: 10,
+          retryDelay: 100,
+        });
       },
     };
   } catch (error) {
     host.close();
     await live.dispose();
     await fakeDash.close();
-    await rm(temporary, { recursive: true, force: true });
+    await rm(temporary, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
     throw error;
   }
 }

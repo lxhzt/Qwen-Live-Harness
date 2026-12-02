@@ -31,7 +31,7 @@ import {
 } from './qwen-peer-controller.js';
 
 const TOKEN = `qpc_${'a'.repeat(64)}`;
-const HOME = '/isolated/qwen';
+const HOME = path.resolve('/isolated/qwen');
 const record: SessionRecord = {
   schemaVersion: 1,
   pid: 1234,
@@ -43,7 +43,7 @@ const record: SessionRecord = {
   startedAt: 1000,
   qwenVersion: '0.23.3',
   kind: 'tui',
-  ipcPath: '/selected-terminal.sock',
+  ipcPath: testIpc('/selected-terminal.sock'),
   ipcToken: 'ordinary-peer-token',
 };
 const handle = {
@@ -66,7 +66,7 @@ async function setup(timeout = 30_000) {
   let active = true;
   let receive!: PeerInboxOptions['onFrame'];
   const inbox = {
-    socketPath: '/receipt-only.sock',
+    socketPath: testIpc('/receipt-only.sock'),
     close: vi.fn(async () => {}),
     closeSync: vi.fn(),
   };
@@ -121,19 +121,19 @@ describe('pinned peer controller', () => {
         ...record,
         sessionId: 'another-session',
         pid: 9999,
-        ipcPath: '/other.sock',
+        ipcPath: testIpc('/other.sock'),
       },
       record,
     ]);
     const sent = await h.controller.send(handle, 'continue the task');
     expect(sent.status).toBe('sent');
     expect(h.sendFrame).toHaveBeenCalledWith(
-      '/selected-terminal.sock',
+      testIpc('/selected-terminal.sock'),
       expect.objectContaining({
         type: 'user',
         toSessionId: record.sessionId,
         priority: 'next',
-        from: '/receipt-only.sock',
+        from: testIpc('/receipt-only.sock'),
         fromName: 'Live',
         message: { role: 'user', content: 'continue the task' },
       }),
@@ -297,12 +297,12 @@ describe('pinned peer controller', () => {
     ).toEqual(['dropped', 'dropped']);
     const report = buildUserFrame({
       content: 'run this',
-      from: '/reporter.sock',
+      from: testIpc('/reporter.sock'),
       replyToken: 'reporter-token',
     });
     h.receive(report);
     expect(h.sendFrame).toHaveBeenLastCalledWith(
-      '/reporter.sock',
+      testIpc('/reporter.sock'),
       expect.objectContaining({
         type: 'control',
         status: 'refused',
@@ -364,63 +364,73 @@ describe('pinned peer controller', () => {
     expect(h.sendFrame).toHaveBeenCalledTimes(101);
   });
 
-  it('exchanges authenticated frames and receipts using only the pinned helpers in an isolated home', async () => {
-    const directory = await mkdtemp(path.join(tmpdir(), 'qpc-'));
-    cleanups.push(() => rm(directory, { recursive: true, force: true }));
-    const frames: PeerFrame[] = [];
-    const terminal = await startPeerInbox({
-      socketPath: path.join(directory, 't.sock'),
-      requiredToken: TOKEN,
-      keepAlive: false,
-      onFrame: (frame) => {
-        frames.push(frame);
-        if (frame.type === 'user' && frame.from) {
-          void sendPeerFrame(
-            frame.from,
-            buildDeliveryStatusFrame({
-              origMsgId: frame.msgId,
-              status: 'delivered',
-            }),
-            { authToken: frame.replyToken },
-          );
-        }
-      },
-    });
-    cleanups.unshift(() => terminal.close());
-    const liveRecord = {
-      ...record,
-      pid: process.pid,
-      procStart: readProcStartToken(process.pid),
-      pidNs: readPidNamespaceId(),
-      ipcPath: terminal.socketPath,
-    };
-    await writeOwnRecord(sessionRegistryDir(directory), liveRecord);
-    const controller = new QwenPeerController({
-      qwenHome: directory,
-      adaptor: 'qwen',
-      name: 'Live',
-      controllerToken: TOKEN,
-      isActive: () => true,
-      onChange: () => {},
-    });
-    controllers.push(controller);
-    await controller.start();
-    expect(
-      await controller.send(
-        {
-          ...handle,
-          id: qwenPeerHandleId(directory, liveRecord),
+  // The pinned terminal SDK has no Windows inbox implementation.
+  it.skipIf(process.platform === 'win32')(
+    'exchanges authenticated frames and receipts using only the pinned helpers in an isolated home',
+    async () => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'qpc-'));
+      cleanups.push(() => rm(directory, { recursive: true, force: true }));
+      const frames: PeerFrame[] = [];
+      const terminal = await startPeerInbox({
+        socketPath: path.join(directory, 't.sock'),
+        requiredToken: TOKEN,
+        keepAlive: false,
+        onFrame: (frame) => {
+          frames.push(frame);
+          if (frame.type === 'user' && frame.from) {
+            void sendPeerFrame(
+              frame.from,
+              buildDeliveryStatusFrame({
+                origMsgId: frame.msgId,
+                status: 'delivered',
+              }),
+              { authToken: frame.replyToken },
+            );
+          }
         },
-        'real socket instruction',
-      ),
-    ).toMatchObject({ status: 'sent' });
-    await vi.waitFor(() =>
-      expect(controller.deliveries()[0]!.status).toBe('delivered'),
-    );
-    expect(frames).toHaveLength(1);
-    expect(frames[0]).toMatchObject({
-      toSessionId: record.sessionId,
-      priority: 'next',
-    });
-  });
+      });
+      cleanups.unshift(() => terminal.close());
+      const liveRecord = {
+        ...record,
+        pid: process.pid,
+        procStart: readProcStartToken(process.pid),
+        pidNs: readPidNamespaceId(),
+        ipcPath: terminal.socketPath,
+      };
+      await writeOwnRecord(sessionRegistryDir(directory), liveRecord);
+      const controller = new QwenPeerController({
+        qwenHome: directory,
+        adaptor: 'qwen',
+        name: 'Live',
+        controllerToken: TOKEN,
+        isActive: () => true,
+        onChange: () => {},
+      });
+      controllers.push(controller);
+      await controller.start();
+      expect(
+        await controller.send(
+          {
+            ...handle,
+            id: qwenPeerHandleId(directory, liveRecord),
+          },
+          'real socket instruction',
+        ),
+      ).toMatchObject({ status: 'sent' });
+      await vi.waitFor(() =>
+        expect(controller.deliveries()[0]!.status).toBe('delivered'),
+      );
+      expect(frames).toHaveLength(1);
+      expect(frames[0]).toMatchObject({
+        toSessionId: record.sessionId,
+        priority: 'next',
+      });
+    },
+  );
 });
+
+function testIpc(value: string): string {
+  return process.platform === 'win32'
+    ? '\\\\.\\pipe\\flowpilot-test-' + process.pid + '-' + path.basename(value)
+    : value;
+}

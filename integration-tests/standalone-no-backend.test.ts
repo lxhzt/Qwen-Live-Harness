@@ -74,7 +74,13 @@ describe('standalone Omni without any coding backend', () => {
     host?.close();
     await live?.dispose();
     await fakeDash?.close();
-    if (directory) await rm(directory, { recursive: true, force: true });
+    if (directory)
+      await rm(directory, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      });
   });
 
   async function tool(

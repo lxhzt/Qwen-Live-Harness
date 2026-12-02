@@ -71,7 +71,12 @@ afterEach(async () => {
           ),
       ),
   );
-  await fs.rm(directory, { recursive: true, force: true });
+  await fs.rm(directory, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 100,
+  });
 });
 
 async function serveInstance(
@@ -181,7 +186,7 @@ describe('private runtime registration', () => {
     const target = join(directory, 'untouched');
     await fs.writeFile(target, 'original');
     await fs.unlink(filename);
-    await fs.symlink(target, filename);
+    await testLink(target, filename);
     await expect(registerRuntime(registration)).rejects.toMatchObject({
       code: 'runtime_invalid',
     });
@@ -281,7 +286,7 @@ describe('daemon probe', () => {
     await serveInstance();
     const moved = join(directory, 'real-discovery.json');
     await fs.rename(discoveryPath, moved);
-    await fs.symlink(moved, discoveryPath);
+    await testLink(moved, discoveryPath);
     await expect(probeDaemon(discoveryPath)).rejects.toMatchObject({
       code: 'discovery_invalid',
     });
@@ -422,7 +427,7 @@ describe('desktop daemon bootstrap', () => {
 
   it('connect-only fails before looking for a registry or starting a process', async () => {
     // A registry symlink would yield runtime_invalid if inspected.
-    await fs.symlink(
+    await testLink(
       join(directory, 'absent-registry'),
       getRuntimeRegistrationPath(discoveryPath),
     );
@@ -700,3 +705,16 @@ describe('desktop daemon bootstrap', () => {
     expect(await fs.readFile(join(logs, 'unrelated.log'), 'utf8')).toBe('keep');
   });
 });
+
+async function testLink(target: string, link: string): Promise<void> {
+  if (process.platform !== 'win32') {
+    await fs.symlink(target, link);
+    return;
+  }
+  const stat = await fs.lstat(target).catch(() => undefined);
+  await fs.symlink(
+    stat?.isDirectory() ? target : dirname(target),
+    link,
+    'junction',
+  );
+}

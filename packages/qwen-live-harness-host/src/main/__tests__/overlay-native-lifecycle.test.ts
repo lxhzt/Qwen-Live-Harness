@@ -50,6 +50,7 @@ function fixture(minimumNativeY?: number, diagnosticsEnabled = false) {
     'deactivateNativeServices',
     'beginMediaPermissionMonitor',
     'scheduleReadinessReconnect',
+    'requestMediaAccess',
     'microphonePermission',
     'cameraPermission',
     'requestCameraPermission',
@@ -155,6 +156,7 @@ function fixture(minimumNativeY?: number, diagnosticsEnabled = false) {
     }
     setAlwaysOnTop() {}
     setVisibleOnAllWorkspaces() {}
+    setContentProtection() {}
     setIgnoreMouseEvents(value: boolean) {
       this.ignored.push(value);
     }
@@ -175,6 +177,7 @@ function fixture(minimumNativeY?: number, diagnosticsEnabled = false) {
     }
   }
   const context = {
+    process: { platform: 'darwin' },
     CapturePlacementGuard,
     audioError: undefined,
     audioRetryPending: false,

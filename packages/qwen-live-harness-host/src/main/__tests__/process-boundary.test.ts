@@ -120,59 +120,68 @@ describe('Host process module boundary', () => {
   });
 });
 
-describe('exact packaged Host content guard', () => {
-  it('allows the main launcher while rejecting process APIs elsewhere and every retired feature', async () => {
-    const workflow = await readFile(WORKFLOW, 'utf8');
-    const start = workflow.indexOf('          test -d "$extracted_asar/dist"');
-    const end = workflow.indexOf('          info_plist=', start);
-    assert(
-      start >= 0 && end > start,
-      'The exact workflow content guard must be present',
-    );
-    const script = workflow.slice(start, end);
-    await temporary(async (directory) => {
-      const extracted = path.join(directory, 'extracted app');
-      const dist = path.join(extracted, 'dist');
-      await mkdir(path.join(dist, 'renderer'), { recursive: true });
-      const main = path.join(dist, 'main.cjs');
-      const check = () =>
-        spawnSync('bash', ['-c', `set -euo pipefail\n${script}`], {
-          env: { ...process.env, extracted_asar: extracted },
-          encoding: 'utf8',
-        });
-      await writeFile(main, 'require("node:child_process");');
-      assert.equal(check().status, 0);
-      for (const file of [
-        'preload.cjs',
-        'subagents-preload.cjs',
-        'renderer/main.cjs',
-      ]) {
-        for (const name of ['node:child_process', 'child_process']) {
-          const target = path.join(dist, file);
-          await writeFile(target, `require(${JSON.stringify(name)});`);
+// This suite executes the macOS release workflow's Bash guard.
+describe(
+  'exact packaged Host content guard',
+  {
+    skip: spawnSync('bash', ['--version'], { windowsHide: true }).status !== 0,
+  },
+  () => {
+    it('allows the main launcher while rejecting process APIs elsewhere and every retired feature', async () => {
+      const workflow = await readFile(WORKFLOW, 'utf8');
+      const start = workflow.indexOf(
+        '          test -d "$extracted_asar/dist"',
+      );
+      const end = workflow.indexOf('          info_plist=', start);
+      assert(
+        start >= 0 && end > start,
+        'The exact workflow content guard must be present',
+      );
+      const script = workflow.slice(start, end);
+      await temporary(async (directory) => {
+        const extracted = path.join(directory, 'extracted app');
+        const dist = path.join(extracted, 'dist');
+        await mkdir(path.join(dist, 'renderer'), { recursive: true });
+        const main = path.join(dist, 'main.cjs');
+        const check = () =>
+          spawnSync('bash', ['-c', `set -euo pipefail\n${script}`], {
+            env: { ...process.env, extracted_asar: extracted },
+            encoding: 'utf8',
+          });
+        await writeFile(main, 'require("node:child_process");');
+        assert.equal(check().status, 0);
+        for (const file of [
+          'preload.cjs',
+          'subagents-preload.cjs',
+          'renderer/main.cjs',
+        ]) {
+          for (const name of ['node:child_process', 'child_process']) {
+            const target = path.join(dist, file);
+            await writeFile(target, `require(${JSON.stringify(name)});`);
+            const result = check();
+            assert.equal(result.status, 1, result.stderr);
+            assert.match(
+              result.stdout,
+              /Packaged process API outside the main bundle/,
+            );
+            await rm(target);
+          }
+        }
+        for (const name of [
+          'openWebShellWindow',
+          'web-shell-security',
+          'host.open_session',
+          'inputMonitoring',
+          'installUrl',
+          'loadURL(',
+          '@modelcontextprotocol',
+        ]) {
+          await writeFile(main, name);
           const result = check();
           assert.equal(result.status, 1, result.stderr);
-          assert.match(
-            result.stdout,
-            /Packaged process API outside the main bundle/,
-          );
-          await rm(target);
+          assert.match(result.stdout, /Packaged app contains a forbidden/);
         }
-      }
-      for (const name of [
-        'openWebShellWindow',
-        'web-shell-security',
-        'host.open_session',
-        'inputMonitoring',
-        'installUrl',
-        'loadURL(',
-        '@modelcontextprotocol',
-      ]) {
-        await writeFile(main, name);
-        const result = check();
-        assert.equal(result.status, 1, result.stderr);
-        assert.match(result.stdout, /Packaged app contains a forbidden/);
-      }
+      });
     });
-  });
-});
+  },
+);

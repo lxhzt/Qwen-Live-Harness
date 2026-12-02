@@ -147,7 +147,7 @@ async function privateDirectory(
   if (
     !stat.isDirectory() ||
     stat.isSymbolicLink() ||
-    (stat.mode & 0o077) !== 0 ||
+    (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) ||
     (process.getuid && stat.uid !== process.getuid()) ||
     (expected && (stat.dev !== expected.dev || stat.ino !== expected.ino))
   )
@@ -163,7 +163,7 @@ async function privateFile(
     !stat.isFile() ||
     stat.isSymbolicLink() ||
     stat.nlink !== 1 ||
-    (stat.mode & 0o077) !== 0 ||
+    (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) ||
     (process.getuid && stat.uid !== process.getuid()) ||
     (expected && (stat.dev !== expected.dev || stat.ino !== expected.ino))
   )

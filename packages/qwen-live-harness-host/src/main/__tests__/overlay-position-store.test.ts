@@ -41,7 +41,10 @@ describe('overlay position persistence', () => {
     assert.deepEqual(readOverlayPosition(path), { x: -800, y: 241 });
     saveOverlayPosition(path, { x: 420, y: 100 });
     assert.deepEqual(readOverlayPosition(path), { x: 420, y: 100 });
-    assert.equal(statSync(path).mode & 0o777, 0o600);
+    assert.equal(
+      statSync(path).mode & 0o777,
+      process.platform === 'win32' ? 0o666 : 0o600,
+    );
     assert.deepEqual(readdirSync(directories[0]!), ['overlay-position.json']);
   });
 

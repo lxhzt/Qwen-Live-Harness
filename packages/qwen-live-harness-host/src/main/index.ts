@@ -123,7 +123,7 @@ import {
   shouldStopLiveOnToggle,
 } from './live-state-policy.ts';
 
-if (process.platform !== 'darwin') {
+if (!['darwin', 'win32'].includes(process.platform)) {
   app.exit(1);
 }
 
@@ -1797,7 +1797,7 @@ async function requestCameraPermission(
   const generation = nativeServiceGeneration;
   let granted = false;
   try {
-    granted = await systemPreferences.askForMediaAccess('camera');
+    granted = await requestMediaAccess('camera');
   } catch (error) {
     writeLiveDiagnostic('camera_permission_error', {
       code: 'camera_permission_request_failed',
@@ -2493,7 +2493,7 @@ function registerIpc(): void {
         const generation = nativeServiceGeneration;
         let granted: boolean;
         try {
-          granted = await systemPreferences.askForMediaAccess('microphone');
+          granted = await requestMediaAccess('microphone');
         } catch (error) {
           writeLiveDiagnostic('permission_request_failed', {
             permission: 'microphone',
@@ -2928,10 +2928,14 @@ function createOverlay(): BrowserWindow {
   });
   positionOverlay(position, 'window-created', window);
   window.setAlwaysOnTop(true, 'floating');
-  window.setVisibleOnAllWorkspaces(true, {
-    visibleOnFullScreen: true,
-    skipTransformProcessType: true,
-  });
+  if (process.platform === 'darwin') {
+    window.setVisibleOnAllWorkspaces(true, {
+      visibleOnFullScreen: true,
+      skipTransformProcessType: true,
+    });
+  } else if (process.platform === 'win32') {
+    window.setContentProtection(true);
+  }
   window.setIgnoreMouseEvents(true, { forward: true });
   window.on('blur', () => {
     if (window === overlay) resetOverlayInteraction(true);
@@ -3306,7 +3310,7 @@ void app.whenReady().then(() => {
     parentPid: process.ppid,
     version: app.getVersion(),
   });
-  app.setActivationPolicy('accessory');
+  if (process.platform === 'darwin') app.setActivationPolicy('accessory');
   registerIpc();
   overlayRecovery = new OverlayRecoveryController((reason) => {
     rendererEventsEnabled = false;
@@ -3581,3 +3585,12 @@ void app.whenReady().then(() => {
 });
 
 app.on('activate', activateHost);
+
+async function requestMediaAccess(
+  kind: 'microphone' | 'camera',
+): Promise<boolean> {
+  if (process.platform === 'darwin')
+    return systemPreferences.askForMediaAccess(kind);
+  const status = systemPreferences.getMediaAccessStatus(kind);
+  return status !== 'denied' && status !== 'restricted';
+}

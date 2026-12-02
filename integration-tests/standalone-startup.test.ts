@@ -47,7 +47,13 @@ async function quitOwner() {
 
 afterEach(async () => {
   await quitOwner();
-  if (directory) await rm(directory, { recursive: true, force: true });
+  if (directory)
+    await rm(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   directory = undefined;
 });
 
@@ -134,7 +140,9 @@ describe('installed desktop bootstrap with the real daemon CLI', () => {
       pid: owner.record.pid,
       instanceNonce: owner.record.instanceNonce,
     };
-    process.kill(owner.record.pid, 'SIGINT');
+    // Windows kill(SIGINT) is a forced termination, not a console interrupt.
+    if (process.platform === 'win32') await quitOwner();
+    else process.kill(owner.record.pid, 'SIGINT');
     await vi.waitFor(
       () => expect(() => process.kill(stoppedIdentity.pid, 0)).toThrow(),
       { timeout: 10_000 },

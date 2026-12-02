@@ -60,6 +60,11 @@ it('persists a CLI configuration failure before any session or backend starts', 
       code: 'ENOENT',
     });
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   }
 });

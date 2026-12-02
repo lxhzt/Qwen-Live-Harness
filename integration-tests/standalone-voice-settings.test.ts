@@ -19,7 +19,14 @@ afterEach(async () => {
 });
 async function boot(override?: string) {
   const directory = await mkdtemp(join(tmpdir(), 'live-voice-e2e-'));
-  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  cleanups.push(() =>
+    rm(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    }),
+  );
   const dataDir = join(directory, 'data'),
     discoveryDir = join(directory, 'discovery');
   await mkdir(dataDir);

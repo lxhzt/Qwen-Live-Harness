@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { parseDevelopmentArgs, runDevelopment } from '../start-dev.mjs';
 
@@ -129,7 +129,7 @@ describe('source development launcher', () => {
     const [build, wizard] = f.records;
     expect(build.args).toEqual(['/synthetic/npm-cli.js', 'run', 'build']);
     expect(wizard.args).toEqual([
-      `${f.root}/packages/qwen-live-harness/dist/index.js`,
+      join(f.root, 'packages', 'qwen-live-harness', 'dist', 'index.js'),
       'init',
       '--source',
     ]);
@@ -200,13 +200,13 @@ describe('source development launcher', () => {
       'build:host',
     ]);
     expect(daemon.args).toEqual([
-      `${f.root}/packages/qwen-live-harness/dist/index.js`,
+      join(f.root, 'packages', 'qwen-live-harness', 'dist', 'index.js'),
       '--daemon-only',
       '--debug',
     ]);
     expect(host.command).toBe(f.electron);
     expect(host.args).toEqual([
-      `${f.root}/packages/qwen-live-harness-host`,
+      join(f.root, 'packages', 'qwen-live-harness-host'),
       '--qwen-live-harness-connect-only',
       `--qwen-live-harness-discovery-file=${f.discoveryPath}`,
       `--qwen-live-harness-owner=${daemon.child.pid}:abcdefghijklmnop`,
@@ -326,4 +326,71 @@ describe('source development launcher', () => {
     expect(originalSpawn).not.toHaveBeenCalled();
     expect(f.deps.loadRuntime).not.toHaveBeenCalled();
   });
+});
+
+describe('Windows source launcher ownership', () => {
+  it('starts without POSIX process groups and cleans only launcher-owned trees', async () => {
+    const f = fixture();
+    f.deps.platform = 'win32';
+    const terminateTree = vi.fn(async (pid) => {
+      const record = f.records.find((item) => item.child.pid === pid);
+      if (!record) throw new Error('Attempt to stop an unowned process');
+      record.finish();
+    });
+    const controller = new AbortController();
+    const operation = runDevelopment(
+      { root: f.root, signal: controller.signal },
+      { ...f.deps, terminateTree },
+    );
+    const cancelled = expect(operation).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    await vi.waitFor(() => expect(f.records).toHaveLength(4));
+    expect(
+      f.records.every(
+        (item) =>
+          item.options.detached === false && item.options.windowsHide === true,
+      ),
+    ).toBe(true);
+    controller.abort();
+    await cancelled;
+    expect(terminateTree.mock.calls.map(([pid]) => pid)).toEqual(
+      f.records.slice(2).map((item) => item.child.pid),
+    );
+    expect(f.signals).toEqual([]);
+    expect(f.active.size).toBe(0);
+  });
+});
+
+it('requests authenticated Windows shutdown before considering forced process cleanup', async () => {
+  const f = fixture();
+  f.deps.platform = 'win32';
+  const probe = f.probe.getMockImplementation();
+  f.probe.mockImplementation(async () => {
+    const value = await probe();
+    return value.kind === 'ready'
+      ? { ...value, record: { ...value.record, url: 'http://127.0.0.1:12345' } }
+      : value;
+  });
+  const terminateTree = vi.fn();
+  const requestQuit = vi.fn(async (record) => {
+    expect(record.pid).toBe(f.records[2].child.pid);
+    expect(record.instanceNonce).toBe('abcdefghijklmnop');
+    f.records[2].finish();
+    f.records[3].finish();
+  });
+  const controller = new AbortController();
+  const operation = runDevelopment(
+    { root: f.root, signal: controller.signal },
+    { ...f.deps, terminateTree, requestQuit },
+  );
+  const cancelled = expect(operation).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+  await vi.waitFor(() => expect(f.records).toHaveLength(4));
+  controller.abort();
+  await cancelled;
+  expect(requestQuit).toHaveBeenCalledOnce();
+  expect(terminateTree).not.toHaveBeenCalled();
+  expect(f.active.size).toBe(0);
 });

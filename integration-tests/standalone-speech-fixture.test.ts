@@ -81,7 +81,14 @@ async function client(fake: FakeDashScopeServer, foreground = false) {
 describe('isolated speech fixture identity and ACK contract', () => {
   it('does not mark sequential results delivered for a wrong epoch, output ID or previous output receipt', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'live-speech-receipt-'));
-    cleanup.push(() => rm(directory, { recursive: true, force: true }));
+    cleanup.push(() =>
+      rm(directory, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      }),
+    );
     const dataDir = join(directory, 'data'),
       discoveryDir = join(directory, 'discovery');
     await mkdir(dataDir);

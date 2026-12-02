@@ -147,7 +147,9 @@ describe('persistPermissionModePreference', () => {
       const before = fs.lstatSync(path);
       let temporaryPath: string | undefined;
       vi.mocked(fs.fsyncSync).mockImplementationOnce((fd) => {
-        expect(fs.fstatSync(fd).mode & 0o777).toBe(0o600);
+        expect(fs.fstatSync(fd).mode & 0o777).toBe(
+          process.platform === 'win32' ? 0o666 : 0o600,
+        );
         expect(fs.readFileSync(path)).toEqual(original);
         actualFs.fsyncSync(fd);
       });
@@ -155,7 +157,9 @@ describe('persistPermissionModePreference', () => {
         temporaryPath = String(from);
         expect(to).toBe(path);
         expect(temporaryPath).toMatch(/\.permission-mode-[^/]+\.tmp$/u);
-        expect(fs.lstatSync(temporaryPath).mode & 0o777).toBe(0o600);
+        expect(fs.lstatSync(temporaryPath).mode & 0o777).toBe(
+          process.platform === 'win32' ? 0o666 : 0o600,
+        );
         expect(fs.readFileSync(path)).toEqual(original);
         expect(JSON.parse(fs.readFileSync(temporaryPath, 'utf8'))).toEqual({
           ...configFixture(),
@@ -172,7 +176,9 @@ describe('persistPermissionModePreference', () => {
       expect(fs.fsyncSync).toHaveBeenCalledOnce();
       expect(fs.renameSync).toHaveBeenCalledOnce();
       expect(fs.lstatSync(path).ino).not.toBe(before.ino);
-      expect(fs.lstatSync(path).mode & 0o777).toBe(0o600);
+      expect(fs.lstatSync(path).mode & 0o777).toBe(
+        process.platform === 'win32' ? 0o666 : 0o600,
+      );
       expect(fs.existsSync(temporaryPath!)).toBe(false);
       expectNoTemporaryFiles(dataDir);
     },
@@ -247,7 +253,12 @@ describe('persistPermissionModePreference', () => {
       const target = join(dataDir, 'private-original.json');
       const original = JSON.stringify(configFixture());
       fs.writeFileSync(target, original);
-      if (kind === 'symlink') fs.symlinkSync(target, path);
+      if (kind === 'symlink')
+        fs.symlinkSync(
+          process.platform === 'win32' ? dataDir : target,
+          path,
+          process.platform === 'win32' ? 'junction' : undefined,
+        );
       else if (kind === 'hardlink') fs.linkSync(target, path);
       else fs.mkdirSync(path);
       expect(
@@ -342,7 +353,11 @@ describe('persistPermissionModePreference', () => {
         if (kind === 'symlink') {
           fs.writeFileSync(other, original);
           fs.unlinkSync(path);
-          fs.symlinkSync(other, path);
+          fs.symlinkSync(
+            process.platform === 'win32' ? dataDir : other,
+            path,
+            process.platform === 'win32' ? 'junction' : undefined,
+          );
         } else fs.linkSync(path, other);
       });
       expect(
@@ -351,7 +366,13 @@ describe('persistPermissionModePreference', () => {
         ).message,
       ).toBe(liveMessage('permissionMode.concurrentEdit'));
       expect(fs.readFileSync(other)).toEqual(original);
-      expect(fs.readFileSync(path)).toEqual(original);
+      expect(
+        fs.readFileSync(
+          process.platform === 'win32' && kind === 'symlink'
+            ? join(path, 'concurrent-target.json')
+            : path,
+        ),
+      ).toEqual(original);
       expect(fs.renameSync).not.toHaveBeenCalled();
       expectNoTemporaryFiles(dataDir);
     },

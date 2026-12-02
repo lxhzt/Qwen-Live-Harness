@@ -30,6 +30,7 @@ vi.mock('prompts', () => ({ default: prompt }));
 let directory: string;
 let configPath: string;
 let qwenHome: string;
+const nativePlatform = process.platform;
 const token = `qpc_${'b'.repeat(64)}`;
 const acp = {
   name: 'qwen',
@@ -44,6 +45,8 @@ beforeEach(async () => {
   configPath = join(directory, 'config.json');
   qwenHome = join(directory, 'local qwen');
   prompt.mockReset();
+  // Exercise the Unix setup policy through mocks; the Windows refusal is tested explicitly below.
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin');
   vi.stubEnv('QWEN_LIVE_HARNESS_DATA_DIR', directory);
   vi.stubEnv('QWEN_LIVE_HARNESS_BACKENDS', undefined);
   vi.stubEnv('QWEN_LIVE_HARNESS_SERVE_URL', undefined);
@@ -164,7 +167,9 @@ describe('incremental peer setup', () => {
         isDefault: false,
         peerDiscovery: { controllerToken: token },
       });
-      expect((await stat(configPath)).mode & 0o777).toBe(0o600);
+      expect((await stat(configPath)).mode & 0o777).toBe(
+        nativePlatform === 'win32' ? 0o666 : 0o600,
+      );
       expect(await readdir(directory)).toEqual(['config.json']);
       for (const secret of [token, 'private-serve-token', 'private-model-key'])
         expect(output()).not.toContain(secret);
@@ -261,7 +266,9 @@ describe('incremental peer setup', () => {
     answers({ 'peerSetup.backend': 0, 'peerSetup.controller': 'keep' });
     await runPeerSetup('en');
     expect(await readFile(configPath, 'utf8')).toBe(before);
-    expect((await stat(configPath)).mode & 0o777).toBe(0o640);
+    expect((await stat(configPath)).mode & 0o777).toBe(
+      nativePlatform === 'win32' ? 0o666 : 0o640,
+    );
     expect(await readdir(directory)).toEqual(['config.json']);
   });
 
@@ -323,7 +330,9 @@ describe('incremental peer setup', () => {
       answers({ [key]: undefined });
       await runPeerSetup('en');
       expect(await readFile(configPath, 'utf8')).toBe(before);
-      expect((await stat(configPath)).mode & 0o777).toBe(0o640);
+      expect((await stat(configPath)).mode & 0o777).toBe(
+        nativePlatform === 'win32' ? 0o666 : 0o640,
+      );
       expect(await readdir(directory)).toEqual(['config.json']);
     },
   );
@@ -418,7 +427,11 @@ describe('incremental peer setup', () => {
     await rm(configPath);
     const target = join(directory, 'user-config.json');
     await writeFile(target, JSON.stringify({ backends: [acp] }));
-    await symlink(target, configPath);
+    await symlink(
+      nativePlatform === 'win32' ? directory : target,
+      configPath,
+      nativePlatform === 'win32' ? 'junction' : undefined,
+    );
     await expect(runPeerSetup('en')).rejects.toThrow(
       liveText('en', 'peerSetup.configRequired'),
     );
@@ -462,4 +475,13 @@ describe('incremental peer setup', () => {
     expect(result).toHaveLength(2);
     expect(original).toEqual([acp]);
   });
+});
+
+it('rejects enabling independent terminal discovery on Windows without changing configuration', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+  await save();
+  const before = await readFile(configPath, 'utf8');
+  answers({ 'peerSetup.enabled': true });
+  await expect(runPeerSetup('en')).rejects.toThrow(/macOS and Linux/);
+  expect(await readFile(configPath, 'utf8')).toBe(before);
 });

@@ -58,7 +58,7 @@ describe('Live daemon discovery', () => {
         'Host',
         '--qwen-live-harness-discovery-file=/custom profile/daemon.json',
       ]),
-      '/custom profile/daemon.json',
+      resolve('/custom profile/daemon.json'),
     );
     for (const arguments_ of [
       ['--qwen-live-harness-discovery-file=relative/daemon.json'],
@@ -168,11 +168,17 @@ describe('Live daemon discovery', () => {
     assert.equal(next.record.configPath, nextPath);
   });
 
-  it('rejects group-readable discovery records', async () => {
-    assert.deepEqual(await readDiscoveryFile(await discoveryFile(0o640)), {
-      kind: 'invalid',
-      reason: 'discovery_permissions',
-    });
+  it('applies platform-specific discovery file permission checks', async () => {
+    const result = await readDiscoveryFile(await discoveryFile(0o640));
+    if (process.platform === 'win32') {
+      // Windows chmod cannot express POSIX group access; authentication remains mandatory.
+      assert.equal(result.kind, 'ready');
+    } else {
+      assert.deepEqual(result, {
+        kind: 'invalid',
+        reason: 'discovery_permissions',
+      });
+    }
   });
 
   it('forces the fixed host route and rejects non-loopback URLs', () => {

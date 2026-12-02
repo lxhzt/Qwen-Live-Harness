@@ -44,7 +44,13 @@ async function quit() {
 
 afterEach(async () => {
   await quit();
-  if (directory) await rm(directory, { recursive: true, force: true });
+  if (directory)
+    await rm(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   directory = undefined;
 });
 

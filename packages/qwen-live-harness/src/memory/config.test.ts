@@ -5,7 +5,7 @@
  */
 
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_MEMORY_CONFIG,
@@ -15,7 +15,7 @@ import {
   validateMemoryBaseUrl,
 } from './config.js';
 
-const dataDir = '/tmp/qwen-memory-config-tests';
+const dataDir = resolvePath('/tmp/qwen-memory-config-tests');
 const resolve = (raw?: unknown) =>
   resolveMemoryConfig(raw, dataDir, join(dataDir, 'config.json'));
 
